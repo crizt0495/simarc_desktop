@@ -32,15 +32,16 @@ func (j *JSONStringArray) Scan(value interface{}) error {
 // ── ROLE ──────────────────────────────────────────────────────────────────────
 
 type Role struct {
-	ID          string         `gorm:"type:char(36);primaryKey" json:"id"`
-	Name        string         `gorm:"size:100;not null" json:"name"`
-	NamaRole    string         `gorm:"size:100" json:"nama_role"`
-	Keterangan  string         `gorm:"type:text" json:"keterangan"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
-	DeletedAt   gorm.DeletedAt `gorm:"index" json:"deleted_at"`
-	Users       []User         `gorm:"foreignKey:RoleID" json:"users,omitempty"`
-	Permissions []Permission   `gorm:"many2many:permission_role;" json:"permissions,omitempty"`
+	ID                 string         `gorm:"type:char(36);primaryKey" json:"id"`
+	Name               string         `gorm:"size:100;not null" json:"name"`
+	NamaRole           string         `gorm:"size:100" json:"nama_role"`
+	Keterangan         string         `gorm:"type:text" json:"keterangan"`
+	CreatedAt          time.Time      `json:"created_at"`
+	UpdatedAt          time.Time      `json:"updated_at"`
+	DeletedAt          gorm.DeletedAt `gorm:"index" json:"deleted_at"`
+	PermissionSeededAt *time.Time     `gorm:"column:permission_seeded_at" json:"permission_seeded_at,omitempty"`
+	Users              []User         `gorm:"foreignKey:RoleID" json:"users,omitempty"`
+	Permissions        []Permission   `gorm:"many2many:permission_role;" json:"permissions,omitempty"`
 }
 
 // ── PERMISSION ────────────────────────────────────────────────────────────────
@@ -60,9 +61,11 @@ type Permission struct {
 
 // ── PERMISSION ROLE (pivot) ───────────────────────────────────────────────────
 type PermissionRole struct {
-	ID           string `gorm:"type:char(36);primaryKey" json:"id"`
-	PermissionID string `gorm:"type:char(36);not null" json:"permission_id"`
-	RoleID       string `gorm:"type:char(36);not null" json:"role_id"`
+	ID           string    `gorm:"type:char(36);primaryKey" json:"id"`
+	PermissionID string    `gorm:"type:char(36);not null" json:"permission_id"`
+	RoleID       string    `gorm:"type:char(36);not null" json:"role_id"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // BeforeCreate memberi UUID bila kolom id belum diisi. Relasi many2many

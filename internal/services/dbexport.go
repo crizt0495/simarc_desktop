@@ -36,7 +36,6 @@ func ExportDatabaseAsSQL() ([]byte, error) {
 	skipTables := map[string]bool{
 		"sqlite_sequence":  true,
 		"gorp_migrations":  true,
-		"permission_role":  true,
 		"goose_db_version": true,
 	}
 

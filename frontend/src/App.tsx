@@ -22,6 +22,7 @@ import { MonitoringRetensiPage } from './pages/MonitoringRetensiPage';
 import { BlockchainPage } from './pages/BlockchainPage';
 import { AdvancedPage } from './pages/AdvancedPage';
 import { RolesPage } from './pages/RolesPage';
+import { PermissionsPage } from './pages/PermissionsPage';
 import { StatistikPage } from './pages/StatistikPage';
 import { SearchPage } from './pages/SearchPage';
 import { PemindahanPage } from './pages/PemindahanPage';
@@ -34,7 +35,11 @@ import { QrCodePage } from './pages/QrCodePage';
 import { ImportExportPage } from './pages/ImportExportPage';
 import { ProfilPage } from './pages/ProfilPage';
 import { ITEM_BY_KEY, type PageKey } from './components/AppSidebar';
-import { getProfile, getStatus, pingBackend, reconnectDb, type Status, type Profile } from './lib/bindings';
+import {
+  getProfile, getStatus, pingBackend, reconnectDb, getMyPermissions, logout,
+  type Status, type Profile, type AccessContext,
+} from './lib/bindings';
+import { EMPTY_ACCESS, hasMenu } from './lib/permissions';
 import ErrorBoundary from './components/ErrorBoundary';
 import { DatabaseBanner } from './components/DatabaseBanner';
 import { UpdateBanner } from './components/UpdateBanner';
@@ -48,16 +53,23 @@ const App: React.FC = () => {
   const [page, setPage] = useState<AppPage>(validHash ?? 'public-search');
   const [status, setStatus] = useState<Status | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [access, setAccess] = useState<AccessContext | null>(null);
+  const [booted, setBooted] = useState(false);
   const [retryingDb, setRetryingDb] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [s, ping, p] = await Promise.all([getStatus(), pingBackend(), getProfile()]);
+      const [s, ping, p, perm] = await Promise.all([
+        getStatus(), pingBackend(), getProfile(), getMyPermissions().catch(() => null),
+      ]);
       setStatus(s);
-      if (p) setProfile(p);
+      setProfile(p ?? null);
+      setAccess(perm ?? (p?.isAdmin ? { ...EMPTY_ACCESS, isAdmin: true, all: true } : EMPTY_ACCESS));
       void ping;
     } catch {
       /* biarkan state lama */
+    } finally {
+      setBooted(true);
     }
   }, []);
 
@@ -70,6 +82,27 @@ const App: React.FC = () => {
   useEffect(() => {
     document.title = `${ITEM_BY_KEY[page as PageKey]?.label ?? 'SIMARC'} — SIMARC-Arsip Record Center`;
   }, [page]);
+
+  // Halaman internal hanya bisa dibuka setelah login dan bila role memiliki
+  // izin menu yang sesuai. Backend tetap memeriksa izin aksi secara mandiri.
+  useEffect(() => {
+    if (!booted || page === 'public-search' || page === 'login') return;
+    if (!profile?.isLoggedIn) {
+      setPage('public-search');
+      return;
+    }
+    const ident = ITEM_BY_KEY[page as PageKey]?.ident ?? page;
+    if (!hasMenu(access, ident)) {
+      setPage(page === 'dashboard' ? 'public-search' : 'dashboard');
+    }
+  }, [booted, page, profile, access]);
+
+  const handleLogout = useCallback(() => {
+    void logout().catch(() => undefined);
+    setProfile(null);
+    setAccess(EMPTY_ACCESS);
+    setPage('public-search');
+  }, []);
 
   const retryDb = useCallback(async () => {
     if (retryingDb) return;
@@ -125,6 +158,8 @@ const App: React.FC = () => {
         return <AdvancedPage />;
       case 'roles':
         return <RolesPage />;
+      case 'permissions':
+        return <PermissionsPage />;
       case 'statistik':
         return <StatistikPage />;
       case 'search':
@@ -159,14 +194,17 @@ const App: React.FC = () => {
         return (
           <PublicSearchPage
             onLogin={() => setPage('login')}
-            sessionName={null}
+            sessionName={profile?.isLoggedIn ? profile.name : null}
           />
         );
       case 'login':
         return (
           <LoginPage
-            onSuccess={(p) => {
+            onSuccess={async (p) => {
               setProfile(p);
+              const perm = await getMyPermissions().catch(() => null);
+              setAccess(perm ?? (p.isAdmin ? { ...EMPTY_ACCESS, isAdmin: true, all: true } : EMPTY_ACCESS));
+              setBooted(true);
               setPage('dashboard');
             }}
             onBack={() => setPage('public-search')}
@@ -209,6 +247,8 @@ const App: React.FC = () => {
         page={page as PageKey}
         onNavigate={(p) => setPage(p)}
         user={profile}
+        access={access}
+        onLogout={handleLogout}
       >
         <ErrorBoundary>
           {renderBody()}

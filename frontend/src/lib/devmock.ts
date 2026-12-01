@@ -33,6 +33,20 @@ export function installDevMock(): boolean {
     }),
     observed: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
   };
+  const permissions = [
+    { id: 'p-1', name: 'menu.dashboard', label: 'Dashboard Utama', module: 'Dashboard', description: 'Membuka menu Dashboard Utama', menuIdentifier: 'dashboard', isActive: true, builtin: true, roleCount: 4 },
+    { id: 'p-2', name: 'menu.arsip', label: 'Daftar Arsip', module: 'Manajemen Arsip', description: 'Membuka menu Daftar Arsip', menuIdentifier: 'arsip', isActive: true, builtin: true, roleCount: 4 },
+    { id: 'p-3', name: 'arsip.create', label: 'Tambah Arsip', module: 'Manajemen Arsip', description: 'Membuat arsip baru', menuIdentifier: '', isActive: true, builtin: true, roleCount: 3 },
+    { id: 'p-4', name: 'arsip.update', label: 'Ubah Arsip', module: 'Manajemen Arsip', description: 'Mengubah data arsip', menuIdentifier: '', isActive: true, builtin: true, roleCount: 3 },
+    { id: 'p-5', name: 'arsip.delete', label: 'Hapus Arsip', module: 'Manajemen Arsip', description: 'Menghapus arsip', menuIdentifier: '', isActive: true, builtin: true, roleCount: 2 },
+    { id: 'p-6', name: 'menu.roles', label: 'Manajemen Role', module: 'Administrasi', description: 'Membuka menu Manajemen Role', menuIdentifier: 'roles', isActive: true, builtin: true, roleCount: 1 },
+    { id: 'p-7', name: 'role.manage', label: 'Kelola Role', module: 'Administrasi', description: 'Membuat, mengubah, dan menghapus role', menuIdentifier: '', isActive: true, builtin: true, roleCount: 1 },
+  ];
+  const roles = [
+    { id: 'r-1', name: 'Admin', namaRole: 'Administrator', keterangan: 'Akses penuh', permissionCount: permissions.length, isBuiltin: true, created: '2026-01-01 08:00:00', updated: '2026-01-01 08:00:00' },
+    { id: 'r-2', name: 'Petugas', namaRole: 'Petugas', keterangan: 'Petugas pengarsipan', permissionCount: 5, isBuiltin: true, created: '2026-01-01 08:00:00', updated: '2026-01-01 08:00:00' },
+    { id: 'r-3', name: 'Staf Khusus', namaRole: 'Staf Khusus', keterangan: 'Role contoh', permissionCount: 2, isBuiltin: false, created: '2026-02-01 10:00:00', updated: '2026-02-01 10:00:00' },
+  ];
   const arsip = Array.from({ length: 6 }, (_, i) => ({
     id: `a${i}`,
     nomor: `KO39/0${11153210 + i}`,
@@ -63,7 +77,21 @@ export function installDevMock(): boolean {
     main: {
       App: {
         GetStatus: async () => ({ app: 'SIMARC', db_ok: true, os: 'linux', arch: 'amd64' }),
-        GetProfile: async () => ({ name: 'Administrator', role: 'Admin' }),
+        GetProfile: async () => ({
+          id: 'u-1', name: 'Administrator', role: 'Admin', roleId: 'r-1',
+          isLoggedIn: true, isAdmin: true,
+        }),
+        GetMyPermissions: async () => ({
+          isAdmin: true, all: true,
+          permissions: permissions.map((p) => p.name),
+          menus: [],
+        }),
+        CanDo: async () => true,
+        Login: async (username: string) => ({
+          id: 'u-1', name: 'Administrator', role: 'Admin', roleId: 'r-1',
+          isLoggedIn: true, isAdmin: true, username,
+        }),
+        Logout: async () => undefined,
         PingBackend: async () => 'pong @ 00:00:00',
         QuitApp: async () => { document.title = 'quit'; },
         ListArsip: async () => arsip,
@@ -88,6 +116,19 @@ export function installDevMock(): boolean {
         GetSyncStatus: async () => ({ enabled: false, ready: false, nodeId: '', intervalMinutes: 5, pendingChanges: 0 }),
         SaveSettings: async () => ({ saved: 1 }),
         RunSyncNow: async () => ({ pushed: 0, pulled: 0 }),
+        ListRoles: async () => roles,
+        SaveRole: async (input: any) => ({ id: input?.id || 'r-new' }),
+        DeleteRole: async () => undefined,
+        ListPermissions: async () => permissions,
+        GetRolePermissions: async (roleId: string) => ({
+          roleId,
+          roleName: roles.find((r) => r.id === roleId)?.name ?? 'Role',
+          permissionIds: roleId === 'r-3' ? ['p-1', 'p-2'] : permissions.map((p) => p.id),
+          permissions: roleId === 'r-3' ? permissions.slice(0, 2) : permissions,
+        }),
+        SaveRolePermissions: async (_roleId: string, ids: string[]) => ({ roleId: _roleId, count: ids.length }),
+        RefreshPermissions: async () => ({ created: 0, granted: 0 }),
+        ReconnectDb: async () => ({ ok: true }),
       },
     },
   };

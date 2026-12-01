@@ -12,22 +12,17 @@ import (
 // Seed creates default data if tables are empty
 func Seed() {
 	seedRoles()
+	SeedPermissions()
 	seedAdmin()
 	seedLokasiRakA()
 }
 
-// SeedIfNeeded seeds default data only when the database is fresh (no users
-// yet). Unlike Seed(), it never resets existing passwords — this is used when
-// switching databases at runtime so the admin password is never overwritten.
+// SeedIfNeeded memastikan peran, katalog izin, dan akun admin bawaan selalu
+// tersedia. Seluruh fungsi seed bersifat idempoten dan TIDAK pernah menimpa
+// password atau penyesuaian hak akses yang sudah dibuat pengguna.
 func SeedIfNeeded() {
-	var userCount int64
-	DB.Model(&models.User{}).Count(&userCount)
-	if userCount > 0 {
-		// Database already in use — only ensure the default location exists
-		seedLokasiRakA()
-		return
-	}
 	seedRoles()
+	SeedPermissions()
 	seedAdmin()
 	seedLokasiRakA()
 }
@@ -49,25 +44,39 @@ func HasUsers() bool {
 }
 
 func seedRoles() {
-	var count int64
-	DB.Model(&models.Role{}).Count(&count)
-	if count > 0 {
-		return
+	defs := []models.Role{
+		{Name: "Admin", NamaRole: "Administrator", Keterangan: "Administrator dengan akses penuh"},
+		{Name: "Petugas", NamaRole: "Petugas", Keterangan: "Petugas pengarsipan"},
+		{Name: "Arsiparis", NamaRole: "Arsiparis", Keterangan: "Arsiparis"},
+		{Name: "Pimpinan", NamaRole: "Pimpinan", Keterangan: "Pimpinan"},
+		{Name: "Staff", NamaRole: "Staff", Keterangan: "Staff pengarsipan"},
+		{Name: "Viewer", NamaRole: "Viewer", Keterangan: "Hanya bisa melihat"},
+		{Name: "User", NamaRole: "User", Keterangan: "Pengguna standar"},
 	}
-
-	log.Println("Seeding default roles...")
-
-	roles := []models.Role{
-		{ID: uuid.New().String(), Name: "Admin", NamaRole: "Admin", Keterangan: "Administrator dengan akses penuh"},
-		{ID: uuid.New().String(), Name: "Petugas", NamaRole: "Petugas", Keterangan: "Petugas pengarsipan"},
-		{ID: uuid.New().String(), Name: "Arsiparis", NamaRole: "Arsiparis", Keterangan: "Arsiparis"},
-		{ID: uuid.New().String(), Name: "Pimpinan", NamaRole: "Pimpinan", Keterangan: "Pimpinan"},
-		{ID: uuid.New().String(), Name: "Staff", NamaRole: "Staff", Keterangan: "Staff pengarsipan"},
-		{ID: uuid.New().String(), Name: "Viewer", NamaRole: "Viewer", Keterangan: "Hanya bisa melihat"},
-		{ID: uuid.New().String(), Name: "User", NamaRole: "User", Keterangan: "Pengguna standar"},
+	created := 0
+	for _, def := range defs {
+		// Role aktif lebih diutamakan. Bila hanya ada baris yang dihapus,
+		// baris itulah yang dipulihkan agar tidak menimbulkan duplikat.
+		var existing models.Role
+		err := DB.Where("name = ?", def.Name).First(&existing).Error
+		if err == nil {
+			continue
+		}
+		var removed models.Role
+		if err := DB.Unscoped().Where("name = ?", def.Name).First(&removed).Error; err == nil {
+			DB.Model(&models.Role{}).Unscoped().Where("id = ?", removed.ID).
+				Update("deleted_at", nil)
+			continue
+		}
+		def.ID = uuid.NewString()
+		if err := DB.Create(&def).Error; err != nil {
+			log.Printf("[SEED] Gagal membuat role %s: %v", def.Name, err)
+			continue
+		}
+		created++
 	}
-	for _, role := range roles {
-		DB.Create(&role)
+	if created > 0 {
+		log.Printf("[SEED] %d role bawaan dibuat", created)
 	}
 }
 
@@ -79,9 +88,10 @@ func seedAdmin() {
 	}
 	hashedStr := string(hashed)
 
-	// Ensure admin user exists with known password
+	// Ensure admin user exists. Unscoped juga mengenali akun yang pernah
+	// dihapus agar tidak bentrok dengan unique index username.
 	var existing models.User
-	result := DB.Where("username = ?", "admin").First(&existing)
+	result := DB.Unscoped().Where("username = ?", "admin").First(&existing)
 	if result.Error != nil {
 		// Find Admin role
 		var adminRole models.Role
@@ -90,7 +100,6 @@ func seedAdmin() {
 			return
 		}
 
-		log.Println("Creating default admin user...")
 		user := models.User{
 			ID:       uuid.New().String(),
 			Username: "admin",
@@ -99,14 +108,17 @@ func seedAdmin() {
 			RoleID:   adminRole.ID,
 			IsActive: true,
 		}
-		DB.Create(&user)
-		log.Printf("Default user created: username=admin password=admin")
-	} else {
-		// Admin already exists — NEVER touch the stored password here.
-		// Overwriting it on every boot used to reset production logins
-		// back to "admin" silently (security + availability issue).
-		log.Println("Admin user already exists, skipping password seed")
+		if err := DB.Create(&user).Error; err != nil {
+			log.Printf("[SEED] Gagal membuat akun admin bawaan: %v", err)
+			return
+		}
+		log.Println("[SEED] Akun admin bawaan dibuat")
+	} else if existing.DeletedAt.Valid {
+		DB.Model(&models.User{}).Unscoped().Where("id = ?", existing.ID).
+			Update("deleted_at", nil)
+		log.Println("[SEED] Akun admin bawaan dipulihkan")
 	}
+	// Admin sudah ada — password tidak pernah ditimpa di sini.
 }
 
 func seedLokasiRakA() {

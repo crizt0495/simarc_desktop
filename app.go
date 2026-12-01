@@ -104,7 +104,13 @@ func (a *App) startup(ctx context.Context) {
 		log.Printf("[simarc] Klasifikasi SPJ/Non-SPJ terselaras dengan relasi")
 	}
 
-	// Seed default data
+	// Pastikan tabel hak akses memiliki bentuk kanonik (id UUID pada pivot,
+	// indeks unik pasangan role+izin, kolom audit) tanpa AutoMigrate penuh.
+	if err := database.EnsureAccessControlSchema(); err != nil {
+		log.Printf("[simarc] Perbaikan skema hak akses gagal: %v", err)
+	}
+
+	// Seed role, katalog izin, dan akun bawaan secara idempoten.
 	database.SeedIfNeeded()
 
 	// Hangatkan cache data berat di latar belakang. Proses ini berjalan
@@ -150,6 +156,8 @@ func (a *App) ReconnectDB() map[string]interface{} {
 		return map[string]interface{}{"ok": false, "db_error": a.GetDBError()}
 	}
 	_ = database.SyncJenisArsipFromRelation()
+	_ = database.EnsureAccessControlSchema()
+	database.SeedIfNeeded()
 	a.setDBErr("")
 	a.invalidateMasterCache()
 	go a.ListArsipDetail()
@@ -328,29 +336,18 @@ func (a *App) GetDashboardStats() map[string]interface{} {
 	}
 }
 
-// GetProfile returns the logged-in user representation for the UI.
-// Bila belum login (membuka landing page publik), kembalikan nama sumber
-// dari user aktif pertama sebagai fallback lengai; setelah Login() sukses
-// profil yang ditampilkan adalah pengguna yang benar-benar terautentikasi.
+// GetProfile mengembalikan identitas sesi yang benar-benar login. Mode publik
+// tidak lagi meminjam identitas pengguna aktif pertama.
 func (a *App) GetProfile() map[string]interface{} {
 	if a.currentProfile != nil {
 		return a.currentProfile
 	}
-	out := map[string]interface{}{"name": "Pengguna", "role": "Pengguna"}
-	if database.DB == nil {
-		return out
+	return map[string]interface{}{
+		"name":       "Pengguna",
+		"role":       "Publik",
+		"isLoggedIn": false,
+		"isAdmin":    false,
 	}
-	var u models.User
-	if err := database.DB.Preload("Role").Where("is_active = ?", true).
-		Order("created_at asc").First(&u).Error; err == nil && u.Name != "" {
-		role := "Pengguna"
-		if u.Role != nil && u.Role.Name != "" {
-			role = u.Role.Name
-		}
-		out["name"] = u.Name
-		out["role"] = role
-	}
-	return out
 }
 
 // Login memverifikasi username/password (hash bcrypt pada tabel users).
@@ -370,23 +367,72 @@ func (a *App) Login(username, password string) (map[string]interface{}, error) {
 		}
 		return nil, fmt.Errorf("query gagal: %v", err)
 	}
+	if !u.IsActive {
+		return nil, fmt.Errorf("akun tidak aktif — hubungi administrator")
+	}
+	if u.Role == nil || u.Role.Name == "" {
+		return nil, fmt.Errorf("role pengguna belum ditentukan")
+	}
+
+	now := time.Now()
+	if u.LockedUntil != nil && u.LockedUntil.After(now) {
+		menit := int(time.Until(*u.LockedUntil).Minutes()) + 1
+		return nil, fmt.Errorf("akun terkunci sementara — coba lagi dalam %d menit", menit)
+	}
+	if u.LockedUntil != nil {
+		// Kunci sudah kedaluwarsa: bersihkan sebelum mencoba kata sandi baru.
+		_ = database.DB.Model(&models.User{}).Where("id = ?", u.ID).Updates(map[string]interface{}{
+			"failed_attempts": 0,
+			"locked_until":    nil,
+		}).Error
+		u.FailedAttempts = 0
+	}
 	if err := bcrypt.CompareHashAndPassword([]byte(u.Password), []byte(password)); err != nil {
-		return nil, fmt.Errorf("password salah")
+		attempts := u.FailedAttempts + 1
+		updates := map[string]interface{}{"failed_attempts": attempts}
+		pesan := "password salah"
+		if attempts >= maxFailedLoginAttempts {
+			updates["failed_attempts"] = 0
+			updates["locked_until"] = now.Add(loginLockDuration)
+			pesan = fmt.Sprintf("password salah %d kali — akun dikunci selama %d menit",
+				maxFailedLoginAttempts, int(loginLockDuration.Minutes()))
+		} else {
+			pesan = fmt.Sprintf("password salah (percobaan %d dari %d)", attempts, maxFailedLoginAttempts)
+		}
+		_ = database.DB.Model(&models.User{}).Where("id = ?", u.ID).Updates(updates).Error
+		return nil, fmt.Errorf("%s", pesan)
 	}
-	role := "Pengguna"
-	if u.Role != nil && u.Role.Name != "" {
-		role = u.Role.Name
-	}
+	_ = database.DB.Model(&models.User{}).Where("id = ?", u.ID).Updates(map[string]interface{}{
+		"last_login_at":   now,
+		"failed_attempts": 0,
+		"locked_until":    nil,
+	}).Error
 	a.currentUserID = u.ID
-	a.currentProfile = map[string]interface{}{"name": u.Name, "role": role}
+	a.currentProfile = map[string]interface{}{
+		"id":         u.ID,
+		"name":       u.Name,
+		"role":       u.Role.Name,
+		"roleId":     u.RoleID,
+		"isLoggedIn": true,
+		"isAdmin":    u.IsAdmin(),
+	}
+	a.writeActivity("login", "Masuk ke SIMARC sebagai "+u.Role.Name, "users", u.ID)
 	return a.currentProfile, nil
 }
 
 // Logout menghabiskan sesi login aplikasi (kembali ke mode publik/viewer).
 func (a *App) Logout() {
+	if a.currentUserID != "" {
+		a.writeActivity("logout", "Mengakhiri sesi SIMARC", "users", a.currentUserID)
+	}
 	a.currentUserID = ""
 	a.currentProfile = nil
 }
+
+const (
+	maxFailedLoginAttempts = 5
+	loginLockDuration      = 15 * time.Minute
+)
 
 // arsipDetailRow menampung hasil satu query JOIN arsip + master data.
 // Dulu ListArsipDetail memakai 5 Preload terpisah (6 round-trip ke TiDB
@@ -987,6 +1033,9 @@ func (a *App) ListUsers() []map[string]interface{} {
 
 // CreatePeminjaman creates a new archive borrowing (peminjaman) request.
 func (a *App) CreatePeminjaman(arsipId, userId, keperluan, tanggalPinjam, tanggalKembaliRencana string) (map[string]interface{}, error) {
+	if err := a.requirePermission("peminjaman.manage"); err != nil {
+		return nil, err
+	}
 	var pinjam, kembali *time.Time
 	if t, err := time.Parse("2006-01-02", tanggalPinjam); err == nil {
 		pinjam = &t
@@ -1011,6 +1060,9 @@ func (a *App) CreatePeminjaman(arsipId, userId, keperluan, tanggalPinjam, tangga
 
 // CreateArsip creates a new arsip record.
 func (a *App) CreateArsip(nomor, nama, uraian, status, kelas, unit, lokasi string, nilai float64) (map[string]interface{}, error) {
+	if err := a.requirePermission("arsip.create"); err != nil {
+		return nil, err
+	}
 	nomor = strings.TrimSpace(nomor)
 	if nomor != "" {
 		dipakai, err := nomorArsipSudahDigunakan(nomor, "")
@@ -1212,16 +1264,32 @@ func (a *App) ListRoles() []map[string]interface{} {
 	if database.DB == nil {
 		return result
 	}
+	if !a.CanDo("menu.roles") && !a.CanDo("role.manage") {
+		return result
+	}
 	var roles []models.Role
 	database.DB.Order("created_at desc").Find(&roles)
 	for _, r := range roles {
+		var count int64
+		database.DB.Table("permission_role pr").
+			Joins("JOIN permissions p ON p.id = pr.permission_id AND p.deleted_at IS NULL AND p.is_active = 1").
+			Where("pr.role_id = ?", r.ID).Count(&count)
+		builtin := false
+		for _, n := range models.BuiltinRoleNames() {
+			if n == r.Name {
+				builtin = true
+				break
+			}
+		}
 		result = append(result, map[string]interface{}{
-			"id":         r.ID,
-			"name":       r.Name,
-			"namaRole":   r.NamaRole,
-			"keterangan": r.Keterangan,
-			"created":    r.CreatedAt.Format("2006-01-02 15:04:05"),
-			"updated":    r.UpdatedAt.Format("2006-01-02 15:04:05"),
+			"id":              r.ID,
+			"name":            r.Name,
+			"namaRole":        r.NamaRole,
+			"keterangan":      r.Keterangan,
+			"permissionCount": count,
+			"isBuiltin":       builtin,
+			"created":         r.CreatedAt.Format("2006-01-02 15:04:05"),
+			"updated":         r.UpdatedAt.Format("2006-01-02 15:04:05"),
 		})
 	}
 	return result

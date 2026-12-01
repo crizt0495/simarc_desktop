@@ -228,6 +228,9 @@ func (a *App) CreateArsipFull(in map[string]interface{}) (map[string]interface{}
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("arsip.create"); err != nil {
+		return nil, err
+	}
 	nama := mStr(in, "nama")
 	kelas := mStr(in, "kodeKlasifikasiId")
 	unit := mStr(in, "unitKerjaId")
@@ -311,6 +314,9 @@ func (a *App) UpdateArsip(id string, in map[string]interface{}) (map[string]inte
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("arsip.update"); err != nil {
+		return nil, err
+	}
 	var ar models.Arsip
 	if err := database.DB.First(&ar, "id = ?", id).Error; err != nil {
 		return nil, fmt.Errorf("arsip tidak ditemukan")
@@ -392,6 +398,9 @@ func (a *App) DeleteArsip(id string) error {
 	if database.DB == nil {
 		return fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("arsip.delete"); err != nil {
+		return err
+	}
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return fmt.Errorf("id arsip kosong")
@@ -424,6 +433,9 @@ func (a *App) MoveArsip(ids []string, lokasiID string) (map[string]interface{}, 
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("arsip.move"); err != nil {
+		return nil, err
+	}
 	if lokasiID == "" {
 		return nil, fmt.Errorf("lokasi tujuan wajib dipilih")
 	}
@@ -453,6 +465,9 @@ func (a *App) SaveUnitKerja(id, nama string) (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("master.manage"); err != nil {
+		return nil, err
+	}
 	if id == "" {
 		u := models.UnitKerja{ID: uuid.NewString(), NamaUnit: nama}
 		if err := database.DB.Create(&u).Error; err != nil {
@@ -479,6 +494,9 @@ func (a *App) DeleteUnitKerja(id string) error {
 func (a *App) SaveLokasiArsip(in map[string]interface{}) (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("master.manage"); err != nil {
+		return nil, err
 	}
 	nama := mStr(in, "nama")
 	if nama == "" {
@@ -522,6 +540,9 @@ func (a *App) DeleteLokasiArsip(id string) error {
 func (a *App) SaveKodeKlasifikasi(in map[string]interface{}) (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("master.manage"); err != nil {
+		return nil, err
 	}
 	kode := mStr(in, "kode")
 	nama := mStr(in, "nama")
@@ -575,6 +596,9 @@ func (a *App) SaveJenisArsip(in map[string]interface{}) (map[string]interface{},
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("master.manage"); err != nil {
+		return nil, err
+	}
 	nama := mStr(in, "nama")
 	if nama == "" {
 		return nil, fmt.Errorf("nama jenis arsip wajib diisi")
@@ -617,17 +641,49 @@ func (a *App) SaveRole(in map[string]interface{}) (map[string]interface{}, error
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
-	name := mStr(in, "name")
+	if err := a.requirePermission("role.manage"); err != nil {
+		return nil, err
+	}
+	name := strings.TrimSpace(mStr(in, "name"))
 	if name == "" {
 		return nil, fmt.Errorf("nama role wajib diisi")
 	}
-	id := mStr(in, "id")
+	id := strings.TrimSpace(mStr(in, "id"))
+
+	var existing models.Role
+	if id != "" {
+		if err := database.DB.First(&existing, "id = ?", id).Error; err != nil {
+			return nil, fmt.Errorf("role tidak ditemukan")
+		}
+		if isBuiltinRoleName(existing.Name) && !strings.EqualFold(existing.Name, name) {
+			return nil, fmt.Errorf("nama role bawaan tidak boleh diganti")
+		}
+	} else if isBuiltinRoleName(name) {
+		var n int64
+		database.DB.Unscoped().Model(&models.Role{}).Where("name = ?", name).Count(&n)
+		if n > 0 {
+			return nil, fmt.Errorf("role bawaan \"%s\" sudah ada", name)
+		}
+	}
+
+	var dup int64
+	q := database.DB.Model(&models.Role{}).Where("LOWER(name) = LOWER(?)", name)
+	if id != "" {
+		q = q.Where("id <> ?", id)
+	}
+	if err := q.Count(&dup).Error; err != nil {
+		return nil, err
+	}
+	if dup > 0 {
+		return nil, fmt.Errorf("nama role \"%s\" sudah digunakan", name)
+	}
+
 	if id == "" {
 		r := models.Role{
 			ID:         uuid.NewString(),
 			Name:       name,
-			NamaRole:   mStr(in, "namaRole"),
-			Keterangan: mStr(in, "keterangan"),
+			NamaRole:   strings.TrimSpace(mStr(in, "namaRole")),
+			Keterangan: strings.TrimSpace(mStr(in, "keterangan")),
 		}
 		if r.NamaRole == "" {
 			r.NamaRole = name
@@ -636,31 +692,70 @@ func (a *App) SaveRole(in map[string]interface{}) (map[string]interface{}, error
 			return nil, err
 		}
 		a.invalidateMasterCache()
+		a.writeActivity("tambah_role", "Menambah role "+name, "roles", r.ID)
 		return map[string]interface{}{"id": r.ID}, nil
 	}
+
 	updates := map[string]interface{}{
 		"name":       name,
-		"nama_role":  mStr(in, "namaRole"),
-		"keterangan": mStr(in, "keterangan"),
+		"nama_role":  strings.TrimSpace(mStr(in, "namaRole")),
+		"keterangan": strings.TrimSpace(mStr(in, "keterangan")),
 	}
 	if err := database.DB.Model(&models.Role{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 		return nil, err
 	}
 	a.invalidateMasterCache()
+	a.writeActivity("ubah_role", "Mengubah role "+name, "roles", id)
 	return map[string]interface{}{"id": id}, nil
 }
 
 func (a *App) DeleteRole(id string) error {
-	if err := database.DB.Delete(&models.Role{}, "id = ?", id).Error; err != nil {
+	if database.DB == nil {
+		return fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("role.manage"); err != nil {
+		return err
+	}
+	var role models.Role
+	if err := database.DB.First(&role, "id = ?", id).Error; err != nil {
+		return fmt.Errorf("role tidak ditemukan")
+	}
+	if isBuiltinRoleName(role.Name) {
+		return fmt.Errorf("role bawaan tidak boleh dihapus")
+	}
+	var users int64
+	database.DB.Model(&models.User{}).Where("role_id = ?", id).Count(&users)
+	if users > 0 {
+		return fmt.Errorf("role masih digunakan oleh %d pengguna", users)
+	}
+
+	err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("role_id = ?", id).Delete(&models.PermissionRole{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&models.Role{}, "id = ?", id).Error
+	})
+	if err != nil {
 		return err
 	}
 	a.invalidateMasterCache()
+	a.writeActivity("hapus_role", "Menghapus role "+role.Name, "roles", id)
 	return nil
 }
 
 func (a *App) SaveUser(in map[string]interface{}) (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("user.manage"); err != nil {
+		return nil, err
+	}
+	roleID := strings.TrimSpace(mStr(in, "roleId"))
+	if roleID != "" {
+		var role models.Role
+		if err := database.DB.First(&role, "id = ?", roleID).Error; err != nil {
+			return nil, fmt.Errorf("role pengguna tidak ditemukan")
+		}
 	}
 	id := mStr(in, "id")
 	username := mStr(in, "username")
@@ -682,7 +777,7 @@ func (a *App) SaveUser(in map[string]interface{}) (map[string]interface{}, error
 			Username:    username,
 			Name:        name,
 			Password:    string(hash),
-			RoleID:      mStr(in, "roleId"),
+			RoleID:      roleID,
 			UnitKerjaID: strPtr(mStr(in, "unitKerjaId")),
 			IsActive:    true,
 		}
@@ -692,6 +787,7 @@ func (a *App) SaveUser(in map[string]interface{}) (map[string]interface{}, error
 		if err := database.DB.Create(&u).Error; err != nil {
 			return nil, fmt.Errorf("gagal menyimpan pengguna: %v", err)
 		}
+		a.invalidateMasterCache()
 		a.writeActivity("tambah_user", "Menambah pengguna "+username, "users", u.ID)
 		return map[string]interface{}{"id": u.ID}, nil
 	}
@@ -700,7 +796,7 @@ func (a *App) SaveUser(in map[string]interface{}) (map[string]interface{}, error
 		"name":     name,
 	}
 	if hasKey(in, "roleId") {
-		updates["role_id"] = mStr(in, "roleId")
+		updates["role_id"] = roleID
 	}
 	if hasKey(in, "unitKerjaId") {
 		updates["unit_kerja_id"] = strPtr(mStr(in, "unitKerjaId"))
@@ -718,15 +814,31 @@ func (a *App) SaveUser(in map[string]interface{}) (map[string]interface{}, error
 	if err := database.DB.Model(&models.User{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 		return nil, err
 	}
+	a.invalidateMasterCache()
+	a.syncSessionUser(id)
 	a.writeActivity("ubah_user", "Mengubah pengguna "+username, "users", id)
 	return map[string]interface{}{"id": id}, nil
 }
 
 func (a *App) DeleteUser(id string) error {
+	if database.DB == nil {
+		return fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("user.manage"); err != nil {
+		return err
+	}
+	if id == a.currentUserID {
+		return fmt.Errorf("tidak dapat menghapus akun yang sedang digunakan")
+	}
+	var u models.User
+	if err := database.DB.First(&u, "id = ?", id).Error; err != nil {
+		return fmt.Errorf("pengguna tidak ditemukan")
+	}
 	if err := database.DB.Delete(&models.User{}, "id = ?", id).Error; err != nil {
 		return err
 	}
 	a.invalidateMasterCache()
+	a.writeActivity("hapus_user", "Menghapus pengguna "+u.Name, "users", id)
 	return nil
 }
 
@@ -735,6 +847,9 @@ func (a *App) DeleteUser(id string) error {
 func (a *App) SavePemberkasan(in map[string]interface{}) (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("pemberkasan.manage"); err != nil {
+		return nil, err
 	}
 	nama := mStr(in, "nama")
 	if nama == "" {
@@ -788,6 +903,9 @@ func (a *App) DeletePemberkasan(id string) error {
 	if database.DB == nil {
 		return fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("pemberkasan.manage"); err != nil {
+		return err
+	}
 	database.DB.Model(&models.Arsip{}).Where("pemberkasan_id = ?", id).Update("pemberkasan_id", nil)
 	if err := database.DB.Delete(&models.Pemberkasan{}, "id = ?", id).Error; err != nil {
 		return err
@@ -800,6 +918,9 @@ func (a *App) DeletePemberkasan(id string) error {
 func (a *App) AssignArsipToPemberkasan(ids []string, pemberkasanID string) (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("pemberkasan.manage"); err != nil {
+		return nil, err
 	}
 	if pemberkasanID == "" || len(ids) == 0 {
 		return nil, fmt.Errorf("pilih arsip dan berkas tujuan")
@@ -817,6 +938,9 @@ func (a *App) AssignArsipToPemberkasan(ids []string, pemberkasanID string) (map[
 func (a *App) UpdatePeminjamanStatus(id, status, catatan string) error {
 	if database.DB == nil {
 		return fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("peminjaman.manage"); err != nil {
+		return err
 	}
 	updates := map[string]interface{}{"status": status, "catatan": catatan}
 	if status == "disetujui" || status == "approved" {
@@ -857,6 +981,9 @@ func (a *App) CreatePemusnahan(ids []string, namaKegiatan, alasan string) (map[s
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("pemusnahan.manage"); err != nil {
+		return nil, err
+	}
 	if len(ids) == 0 {
 		return nil, fmt.Errorf("pilih minimal satu arsip")
 	}
@@ -895,6 +1022,9 @@ func (a *App) CreatePemusnahan(ids []string, namaKegiatan, alasan string) (map[s
 func (a *App) UpdatePemusnahanStatus(id, status, catatan string) error {
 	if database.DB == nil {
 		return fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("pemusnahan.manage"); err != nil {
+		return err
 	}
 	updates := map[string]interface{}{
 		"status":             status,
@@ -964,6 +1094,9 @@ func (a *App) SaveJadwalRetensi(in map[string]interface{}) (map[string]interface
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("retensi.manage"); err != nil {
+		return nil, err
+	}
 	nama := mStr(in, "nama")
 	if nama == "" {
 		return nil, fmt.Errorf("nama jadwal wajib diisi")
@@ -1019,6 +1152,12 @@ func (a *App) SaveJadwalRetensi(in map[string]interface{}) (map[string]interface
 }
 
 func (a *App) DeleteJadwalRetensi(id string) error {
+	if database.DB == nil {
+		return fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("retensi.manage"); err != nil {
+		return err
+	}
 	return database.DB.Delete(&models.JadwalRetensi{}, "id = ?", id).Error
 }
 
@@ -1026,6 +1165,9 @@ func (a *App) DeleteJadwalRetensi(id string) error {
 func (a *App) ProsesJadwalRetensi(id string) (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("retensi.manage"); err != nil {
+		return nil, err
 	}
 	var j models.JadwalRetensi
 	if err := database.DB.First(&j, "id = ?", id).Error; err != nil {
@@ -1151,6 +1293,9 @@ func digitalBackendLabel() string {
 // SaveSettings menulis pengaturan yang diizinkan ke .env dan memperbarui
 // konfigurasi runtime. Perubahan koneksi database baru aktif setelah restart.
 func (a *App) SaveSettings(updates map[string]interface{}) (map[string]interface{}, error) {
+	if err := a.requirePermission("settings.manage"); err != nil {
+		return nil, err
+	}
 	allowed := map[string]bool{
 		"APP_NAME": true, "APP_TIMEZONE": true, "APP_DEBUG": true, "SIMARC_WINDOW": true,
 		"DB_HOST": true, "DB_PORT": true, "DB_DATABASE": true, "DB_USERNAME": true,
@@ -1216,6 +1361,9 @@ func (a *App) GetSyncStatus() map[string]interface{} {
 }
 
 func (a *App) RunSyncNow() (map[string]interface{}, error) {
+	if err := a.requirePermission("sync.manage"); err != nil {
+		return nil, err
+	}
 	ctx := a.ctx
 	if ctx == nil {
 		ctx = context.Background()
@@ -1263,6 +1411,9 @@ func (a *App) CreateBackup() (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("backup.manage"); err != nil {
+		return nil, err
+	}
 	data, err := services.ExportDatabaseAsSQL()
 	if err != nil {
 		return nil, err
@@ -1301,6 +1452,9 @@ func (a *App) CreateBackup() (map[string]interface{}, error) {
 func (a *App) RestoreBackup() (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("backup.manage"); err != nil {
+		return nil, err
 	}
 	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title:   "Pilih file backup SQL",
@@ -1345,6 +1499,9 @@ func (a *App) ExportArsipCSV() (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("arsip.export"); err != nil {
+		return nil, err
+	}
 	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:           "Export Data Arsip (CSV)",
 		DefaultFilename: fmt.Sprintf("arsip_%s.csv", time.Now().Format("20060102")),
@@ -1383,6 +1540,9 @@ func (a *App) ExportArsipCSV() (map[string]interface{}, error) {
 func (a *App) ImportArsipCSV() (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("arsip.import"); err != nil {
+		return nil, err
 	}
 	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title:   "Pilih file CSV arsip",
@@ -1808,6 +1968,9 @@ func (a *App) UploadArsipDigitalData(arsipId, filename, dataBase64 string) (map[
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
 	}
+	if err := a.requirePermission("arsip.digital.manage"); err != nil {
+		return nil, err
+	}
 	arsipId = strings.TrimSpace(arsipId)
 	if arsipId == "" {
 		return nil, fmt.Errorf("id arsip kosong")
@@ -1866,6 +2029,9 @@ func (a *App) OpenArsipDigital(arsipId string) (map[string]interface{}, error) {
 func (a *App) DeleteArsipDigital(arsipId string) (map[string]interface{}, error) {
 	if database.DB == nil {
 		return nil, fmt.Errorf("database belum siap")
+	}
+	if err := a.requirePermission("arsip.digital.manage"); err != nil {
+		return nil, err
 	}
 	arsipId = strings.TrimSpace(arsipId)
 	var ar models.Arsip

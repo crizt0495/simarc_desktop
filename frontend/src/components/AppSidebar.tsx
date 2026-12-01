@@ -4,6 +4,7 @@
  * dan panel versi "SIMARC Neo-Brutalism 2.0" sama persis.
  */
 import React from 'react';
+import { hasMenu, type AccessContext } from '../lib/permissions';
 
 export type PageKey =
   | 'dashboard' | 'advanced' | 'arsip' | 'pemberkasan' | 'pemindahan'
@@ -13,7 +14,7 @@ export type PageKey =
   | 'search' | 'laporan' | 'laporan-arsip' | 'laporan-digital'
   | 'laporan-pemberkasan' | 'laporan-lokasi' | 'laporan-klasifikasi'
   | 'laporan-retensi' | 'laporan-pemusnahan' | 'log-aktivitas' | 'statistik'
-  | 'monitoring-retensi' | 'jadwal-retensi' | 'disposal' | 'roles'
+  | 'monitoring-retensi' | 'jadwal-retensi' | 'disposal' | 'roles' | 'permissions'
   | 'pengaturan' | 'backup' | 'integrasi' | 'qrcode' | 'import-export'
   | 'blockchain' | 'sinkronisasi' | 'profil';
 
@@ -67,6 +68,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   // ── Administrasi ──
   { key: 'roles', label: 'Manajemen Role', icon: 'bi-person-badge', ident: 'roles' },
+  { key: 'permissions', label: 'Daftar Izin', icon: 'bi-key', ident: 'permissions' },
   { key: 'pengaturan', label: 'Pengaturan', icon: 'bi-gear', ident: 'pengaturan' },
   { key: 'backup', label: 'Backup & Restore', icon: 'bi-database', ident: 'backup' },
   { key: 'integrasi', label: 'Integrasi Google Sheet', icon: 'bi-table', ident: 'advanced/integrations' },
@@ -91,7 +93,7 @@ export const NAV_GROUPS: Array<{ label: string; keys: PageKey[] }> = [
   { label: 'Monitoring', keys: ['monitoring-retensi', 'jadwal-retensi', 'disposal'] },
   {
     label: 'Administrasi',
-    keys: ['roles', 'pengaturan', 'backup', 'integrasi', 'qrcode', 'import-export', 'blockchain'],
+    keys: ['roles', 'permissions', 'pengaturan', 'backup', 'integrasi', 'qrcode', 'import-export', 'blockchain'],
   },
 ];
 
@@ -101,8 +103,10 @@ export const ITEM_BY_KEY: Record<PageKey, NavItem> = Object.fromEntries(
 
 export const AppSidebar: React.FC<{
   page: string;
+  access: AccessContext | null;
   onNavigate: (p: PageKey) => void;
-}> = ({ page, onNavigate }) => (
+  onLogout: () => void;
+}> = ({ page, access, onNavigate, onLogout }) => (
   <aside className="sidebar" id="sidebar">
     <div className="sidebar-header">
       <div className="sidebar-logo-icon">
@@ -115,27 +119,31 @@ export const AppSidebar: React.FC<{
     </div>
 
     <nav className="sidebar-nav" id="sidebarNav">
-      {NAV_GROUPS.map((g) => (
-        <React.Fragment key={g.label}>
-          <div className="sidebar-section-label">{g.label}</div>
-          {g.keys.map((k) => {
-            const it = ITEM_BY_KEY[k];
-            return (
-              <a
-                key={k}
-                href={`/${it.ident}`}
-                className={`sidebar-link${page === k ? ' active' : ''}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate(k);
-                }}
-              >
-                <i className={`bi ${it.icon}`}></i> {it.label}
-              </a>
-            );
-          })}
-        </React.Fragment>
-      ))}
+      {NAV_GROUPS.map((g) => {
+        const visible = g.keys.filter((k) => hasMenu(access, ITEM_BY_KEY[k].ident));
+        if (visible.length === 0) return null;
+        return (
+          <React.Fragment key={g.label}>
+            <div className="sidebar-section-label">{g.label}</div>
+            {visible.map((k) => {
+              const it = ITEM_BY_KEY[k];
+              return (
+                <a
+                  key={k}
+                  href={`/${it.ident}`}
+                  className={`sidebar-link${page === k ? ' active' : ''}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate(k);
+                  }}
+                >
+                  <i className={`bi ${it.icon}`}></i> {it.label}
+                </a>
+              );
+            })}
+          </React.Fragment>
+        );
+      })}
     </nav>
 
     <div className="sidebar-footer">
@@ -150,9 +158,11 @@ export const AppSidebar: React.FC<{
         <i className="bi bi-person-circle"></i> Profil
       </a>
       <button
+        type="button"
         className="sidebar-footer-link"
         id="sidebarLogoutBtn"
         style={{ width: '100%', textAlign: 'left', border: 'none', background: 'none', cursor: 'pointer' }}
+        onClick={onLogout}
       >
         <i className="bi bi-box-arrow-right"></i> Keluar
       </button>

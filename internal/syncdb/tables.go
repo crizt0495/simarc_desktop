@@ -69,6 +69,7 @@ var skipTables = map[string]bool{
 	"pemberkasans":          true,
 	"pemusnahan_arsips":     true,
 	"permission_roles":      true,
+	"role_permissions":      true,
 }
 
 // appendTables are immutable, append-only logs. They are inserted once and

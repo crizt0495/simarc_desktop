@@ -362,7 +362,11 @@ func Reconnect() error {
 	}
 
 	DB = newDB
+	setupJoinTables(newDB)
 	if err := Migrate(); err != nil {
+		return err
+	}
+	if err := EnsureAccessControlSchema(); err != nil {
 		return err
 	}
 	SeedIfNeeded()

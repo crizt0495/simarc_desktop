@@ -33,7 +33,19 @@ export type Status = {
 };
 
 export type Profile = {
-  name: string; role: string;
+  id?: string;
+  name: string;
+  role: string;
+  roleId?: string;
+  isLoggedIn?: boolean;
+  isAdmin?: boolean;
+};
+
+export type AccessContext = {
+  isAdmin: boolean;
+  all: boolean;
+  permissions: string[];
+  menus: string[];
 };
 
 export async function getStatus(): Promise<Status> {
@@ -124,6 +136,10 @@ export async function getProfile(): Promise<Profile> {
   return (await GetProfile()) as unknown as Profile;
 }
 
+/** Hak efektif sesi: dipakai untuk memfilter menu dan tombol aksi. */
+export const getMyPermissions = () => call<AccessContext>('GetMyPermissions');
+export const canDo = (name: string) => call<boolean>('CanDo', name);
+
 /* ── Autentikasi (backend App.Login/Logout; dibedakan pakai window.go
       agar tidak bergantung pada wailsjs hasil generasi lama) ── */
 export async function login(username: string, password: string): Promise<Profile> {
@@ -191,6 +207,13 @@ export const saveJenisArsip = (input: Record<string, any>) => call<Record<string
 export const deleteJenisArsip = (id: string) => call<void>('DeleteJenisArsip', id);
 export const saveRole = (input: Record<string, any>) => call<Record<string, any>>('SaveRole', input);
 export const deleteRole = (id: string) => call<void>('DeleteRole', id);
+export const getRolePermissions = (roleId: string) => call<Record<string, any>>('GetRolePermissions', roleId);
+export const saveRolePermissions = (roleId: string, permissionIds: string[]) =>
+  call<Record<string, any>>('SaveRolePermissions', roleId, permissionIds);
+export const listPermissions = () => call<any[]>('ListPermissions');
+export const savePermission = (input: Record<string, any>) => call<Record<string, any>>('SavePermission', input);
+export const deletePermission = (id: string) => call<void>('DeletePermission', id);
+export const refreshPermissions = () => call<{ created: number; granted: number }>('RefreshPermissions');
 export const saveUser = (input: Record<string, any>) => call<Record<string, any>>('SaveUser', input);
 export const deleteUser = (id: string) => call<void>('DeleteUser', id);
 

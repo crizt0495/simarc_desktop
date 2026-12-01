@@ -8,7 +8,8 @@ import React, { useEffect, useRef } from 'react';
 import { AppSidebar, NAV_ITEMS, type PageKey } from './AppSidebar';
 import { AppTopbar, type SessionUser } from './AppTopbar';
 import { SimarcModal, SmModal } from '../lib/modal';
-import { QuitApp } from '../../wailsjs/go/main/App';
+import { logout } from '../lib/bindings';
+import { type AccessContext } from '../lib/permissions';
 
 /* ── Breadcrumb global — logika sama seperti layouts/app.html ── */
 const LABELS: Record<string, string> = {
@@ -18,6 +19,7 @@ const LABELS: Record<string, string> = {
   'kode-klasifikasi': 'Kode Klasifikasi', 'jenis-arsip': 'Jenis Arsip',
   search: 'Pencarian', laporan: 'Laporan', monitoring: 'Monitoring Retensi',
   'jadwal-retensi': 'Jadwal Retensi', roles: 'Role & Hak Akses', role: 'Role & Hak Akses',
+  permissions: 'Daftar Izin', permission: 'Hak Akses',
   pengaturan: 'Pengaturan', backup: 'Backup & Restore', integrations: 'Integrasi Google Sheet',
   blockchain: 'Blockchain Audit', qrcode: 'QR Code', ocr: 'OCR', profil: 'Profil Saya',
   'import-export': 'Impor & Ekspor', disposal: 'Pemusnahan',
@@ -35,7 +37,7 @@ const KNOWN = [
   '/dashboard', '/advanced/dashboard', '/arsip', '/pemberkasan', '/arsip/pemindahan',
   '/pemusnahan', '/peminjaman', '/unit-kerja', '/lokasi-arsip', '/users',
   '/kode-klasifikasi', '/jenis-arsip', '/search', '/laporan', '/monitoring/retensi',
-  '/jadwal-retensi', '/roles', '/pengaturan', '/backup', '/advanced/integrations',
+  '/jadwal-retensi', '/roles', '/permissions', '/pengaturan', '/backup', '/advanced/integrations',
   '/blockchain', '/qrcode', '/ocr', '/profil', '/retention',
 ];
 
@@ -69,8 +71,10 @@ export const AppLayout: React.FC<{
   page: string;
   onNavigate: (p: PageKey) => void;
   user: SessionUser | null;
+  access: AccessContext | null;
+  onLogout: () => void;
   children: React.ReactNode;
-}> = ({ page, onNavigate, user, children }) => {
+}> = ({ page, onNavigate, user, access, onLogout, children }) => {
   const firstInput = useRef<HTMLDivElement>(null);
   void firstInput;
   const ident = NAV_ITEMS.find((n) => n.key === page)?.ident ?? page;
@@ -124,23 +128,18 @@ export const AppLayout: React.FC<{
     };
   }, []);
 
-  /* ── Tombol "Keluar" di footer sidebar → modal konfirmasi ── */
-  useEffect(() => {
-    const btn = document.getElementById('sidebarLogoutBtn');
-    if (!btn) return;
-    const h = () => SimarcModal.show('exitConfirmModal');
-    btn.addEventListener('click', h);
-    return () => btn.removeEventListener('click', h);
-  }, []);
+  /* ── Tombol "Keluar" mengakhiri sesi, bukan menutup aplikasi ── */
+  const requestLogout = () => SimarcModal.show('exitConfirmModal');
 
-  const doQuit = async () => {
-    try { await QuitApp(); } catch { window.close(); }
+  const doLogout = async () => {
+    try { await logout(); } catch { /* sesi lokal tetap dihapus di bawah */ }
     SimarcModal.hide('exitConfirmModal');
+    onLogout();
   };
 
   return (
     <React.Fragment>
-      <AppSidebar page={page} onNavigate={onNavigate} />
+      <AppSidebar page={page} access={access} onNavigate={onNavigate} onLogout={requestLogout} />
       <div className="sidebar-overlay" id="sidebarOverlay"></div>
 
       {/* Mobile Search Bar — sama seperti layout referensi */}
@@ -156,7 +155,7 @@ export const AppLayout: React.FC<{
         </form>
       </div>
 
-      <AppTopbar user={user} />
+      <AppTopbar user={user} access={access} onNavigate={onNavigate} />
 
       {/* Main Content */}
       <main className="main-content">
@@ -208,14 +207,14 @@ export const AppLayout: React.FC<{
           </div>
         </div>
         <div className="sm-body" style={{ textAlign: 'center', padding: '8px 24px 16px' }}>
-          <h5 className="sm-confirm-title">Keluar dari SIMARC?</h5>
-          <p className="sm-confirm-message">Aplikasi akan ditutup. Data database lokal tetap aman di komputer ini.</p>
+          <h5 className="sm-confirm-title">Akhiri sesi SIMARC?</h5>
+          <p className="sm-confirm-message">Anda akan kembali ke halaman pencarian publik. Data di TiDB Cloud tetap aman.</p>
         </div>
         <div className="sm-footer" style={{ justifyContent: 'center' }}>
           <button type="button" className="sm-btn sm-btn-cancel" onClick={() => SimarcModal.hide('exitConfirmModal')}>
             <i className="bi bi-x-lg me-1"></i>Batal
           </button>
-          <button type="button" className="sm-btn sm-btn-confirm danger" onClick={() => void doQuit()}>
+          <button type="button" className="sm-btn sm-btn-confirm danger" onClick={() => void doLogout()}>
             <i className="bi bi-box-arrow-right me-1"></i> Keluar
           </button>
         </div>

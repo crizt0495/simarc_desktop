@@ -2,9 +2,10 @@
  * RolesPage — Manajemen Role: daftar role & hak akses (CRUD lengkap).
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { listRoles, saveRole, deleteRole } from '../lib/bindings';
+import { listRoles, saveRole, deleteRole, canDo, refreshPermissions } from '../lib/bindings';
 import { useToast } from '../lib/toast';
 import { FormModal } from '../components/FormModal';
+import { RolePermissionsModal } from '../components/RolePermissionsModal';
 
 const nf = new Intl.NumberFormat('id-ID');
 
@@ -17,6 +18,9 @@ export const RolesPage: React.FC = () => {
   const perPage = 10;
   const [formOpen, setFormOpen] = useState(false);
   const [target, setTarget] = useState<any | null>(null);
+  const [permissionTarget, setPermissionTarget] = useState<any | null>(null);
+  const [canManage, setCanManage] = useState(false);
+  const [canSync, setCanSync] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -33,6 +37,29 @@ export const RolesPage: React.FC = () => {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([canDo('role.manage'), canDo('permission.manage')])
+      .then(([manage, sync]) => {
+        if (!alive) return;
+        setCanManage(Boolean(manage));
+        setCanSync(Boolean(sync));
+      })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+
+  const syncPermissions = async () => {
+    if (!canSync) return;
+    try {
+      const res = await refreshPermissions();
+      push('success', `Katalog izin siap (${res?.created ?? 0} izin baru, ${res?.granted ?? 0} hak awal)`);
+      await load();
+    } catch (e) {
+      push('danger', `Gagal menyelaraskan izin: ${e}`);
+    }
+  };
 
   const filtered = [...rows].sort((x, y) => String(y.created ?? '').localeCompare(String(x.created ?? '')));
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
@@ -72,8 +99,18 @@ export const RolesPage: React.FC = () => {
             <div className="hero-title"><i className="bi bi-shield-check me-2"></i>Kontrol Akses &amp; Keamanan</div>
             <div className="hero-sub">Kelola role dan izin akses pengguna untuk menjaga integritas data kearsipan.</div>
           </div>
-          <button type="button" className="btn btn-light btn-sm rounded-pill fw-800 px-3" style={{ fontSize: '0.75rem' }} onClick={() => { setTarget(null); setFormOpen(true); }}>
-            <i className="bi bi-plus-lg "></i></button>
+          <div className="d-flex gap-2">
+            {canSync && (
+              <button type="button" className="btn btn-light btn-sm rounded-pill fw-800 px-3" style={{ fontSize: '0.75rem' }} onClick={() => void syncPermissions()} title="Sinkronkan izin bawaan">
+                <i className="bi bi-arrow-repeat me-1"></i>Sinkronkan Izin
+              </button>
+            )}
+            {canManage && (
+              <button type="button" className="btn btn-light btn-sm rounded-pill fw-800 px-3" style={{ fontSize: '0.75rem' }} onClick={() => { setTarget(null); setFormOpen(true); }} title="Tambah role">
+                <i className="bi bi-plus-lg"></i>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -97,8 +134,9 @@ export const RolesPage: React.FC = () => {
                     <th>Nama Role</th>
                     <th>Nama Tampilan</th>
                     <th>Keterangan</th>
+                    <th style={{ width: 90 }} className="text-center">Izin</th>
                     <th style={{ width: 140 }}>Dibuat</th>
-                    <th style={{ width: 100 }} className="text-center">Aksi</th>
+                    <th style={{ width: 170 }} className="text-center">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -108,10 +146,22 @@ export const RolesPage: React.FC = () => {
                       <td><span className="fw-800 font-monospace" style={{ fontSize: '0.8rem' }}>{r.name}</span></td>
                       <td className="fw-600">{r.namaRole || '—'}</td>
                       <td><span className="small text-muted">{r.keterangan || '—'}</span></td>
+                      <td className="text-center">
+                        <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill">
+                          {nf.format(Number(r.permissionCount ?? 0))}
+                        </span>
+                      </td>
                       <td><span className="small fw-600" style={{ color: 'var(--ink-3)' }}>{r.created || '—'}</span></td>
                       <td className="text-center"><div className="btn-crud-group">
-                        <button type="button" className="btn-crud btn-crud-edit" title="Ubah" onClick={() => { setTarget(r); setFormOpen(true); }}><i className="bi bi-pencil "></i></button>
-                        <button type="button" className="btn-crud btn-crud-del" title="Hapus" onClick={() => void remove(r)}><i className="bi bi-trash "></i></button>
+                        {canManage && (
+                          <button type="button" className="btn-crud btn-crud-edit" title="Atur Hak Akses" onClick={() => setPermissionTarget(r)}><i className="bi bi-key"></i></button>
+                        )}
+                        {canManage && (
+                          <button type="button" className="btn-crud btn-crud-edit" title="Ubah" onClick={() => { setTarget(r); setFormOpen(true); }}><i className="bi bi-pencil"></i></button>
+                        )}
+                        {canManage && !r.isBuiltin && (
+                          <button type="button" className="btn-crud btn-crud-del" title="Hapus" onClick={() => void remove(r)}><i className="bi bi-trash"></i></button>
+                        )}
                       </div></td>
                     </tr>
                   ))}
@@ -140,7 +190,11 @@ export const RolesPage: React.FC = () => {
         subtitle="Role dan hak akses pengguna"
         icon="shield-check"
         fields={[
-          { key: 'name', label: 'Nama Role (kode)', required: true, placeholder: 'contoh: admin' },
+          {
+            key: 'name', label: 'Nama Role (kode)', required: true, placeholder: 'contoh: admin',
+            disabled: Boolean(target?.isBuiltin),
+            help: target?.isBuiltin ? 'Nama role bawaan tidak dapat diganti.' : undefined,
+          },
           { key: 'namaRole', label: 'Nama Tampilan', placeholder: 'contoh: Administrator' },
           { key: 'keterangan', label: 'Keterangan', type: 'textarea', rows: 2, placeholder: 'Deskripsi hak akses…' },
         ]}
@@ -149,6 +203,13 @@ export const RolesPage: React.FC = () => {
         submitLabel={target ? 'Simpan Perubahan' : 'Tambah Role'}
         onClose={() => { if (!busy) { setFormOpen(false); setTarget(null); } }}
         onSubmit={submit}
+      />
+
+      <RolePermissionsModal
+        open={Boolean(permissionTarget)}
+        role={permissionTarget}
+        onClose={() => setPermissionTarget(null)}
+        onSaved={() => void load()}
       />
     </div>
   );

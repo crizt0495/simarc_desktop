@@ -8,15 +8,23 @@ import React from 'react';
 import { useTheme } from '../lib/theme';
 import { SimarcModal } from '../lib/modal';
 import { WindowControls } from './WindowControls';
+import { hasPermission, type AccessContext } from '../lib/permissions';
+import type { PageKey } from './AppSidebar';
 
 export interface SessionUser {
+  id?: string;
   name: string;
   role: string;
+  roleId?: string;
+  isLoggedIn?: boolean;
+  isAdmin?: boolean;
 }
 
 export const AppTopbar: React.FC<{
   user: SessionUser | null;
-}> = ({ user }) => {
+  access: AccessContext | null;
+  onNavigate: (p: PageKey) => void;
+}> = ({ user, access, onNavigate }) => {
   const { mode } = useTheme();
 
   const onThemeToggle = () => {
@@ -68,15 +76,17 @@ export const AppTopbar: React.FC<{
           </div>
           <ul className="dropdown-menu dropdown-menu-end">
             <li>
-              <a className="dropdown-item" href="/profil" onClick={(e) => e.preventDefault()}>
+              <a className="dropdown-item" href="/profil" onClick={(e) => { e.preventDefault(); onNavigate('profil'); }}>
                 <i className="bi bi-person"></i> Profil Saya
               </a>
             </li>
-            <li>
-              <a className="dropdown-item" href="/pengaturan" onClick={(e) => e.preventDefault()}>
-                <i className="bi bi-gear"></i> Pengaturan
-              </a>
-            </li>
+            {hasPermission(access, 'menu.pengaturan') && (
+              <li>
+                <a className="dropdown-item" href="/pengaturan" onClick={(e) => { e.preventDefault(); onNavigate('pengaturan'); }}>
+                  <i className="bi bi-gear"></i> Pengaturan
+                </a>
+              </li>
+            )}
             <li><div className="dropdown-divider"></div></li>
             <li>
               <button className="dropdown-item danger" onClick={() => SimarcModal.show('exitConfirmModal')}>
