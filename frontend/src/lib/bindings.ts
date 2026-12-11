@@ -1,30 +1,13 @@
 /**
- * Seluruh komunikasi frontend → backend Golang berjalan lewat modul ini
- * (Wails bindings). Frontend TIDAK PUNYA akses database/http server langsung.
+ * Seluruh komunikasi frontend → backend Golang berjalan lewat modul ini.
+ *
+ * - Aplikasi desktop (Wails): memanggil `window.go.main.App` yang di-inject
+ *   runtime Wails.
+ * - Versi website (Vercel): memanggil API HTTP `/api/rpc` dengan cookie sesi
+ *   HttpOnly yang dipasang server.
+ *
+ * Frontend TIDAK PUNYA akses database secara langsung.
  */
-import {
-  GetStatus,
-  PingBackend,
-  ListArsip,
-  ListArsipDetail,
-  ListPeminjaman,
-  ListPemberkasan,
-  ListPemusnahan,
-  ListPenyusutan,
-  ListRetensiExpiring,
-  ListActivityLogs,
-  ListUsers,
-  GetArsipGrowth,
-  GetBlockchainVerify,
-  ListRoles,
-  CreatePeminjaman,
-  CreateArsip,
-  GetDashboardStats,
-  GetDashboardExtras,
-  GetMasterOptions,
-  RefreshMasterOptions,
-  GetProfile,
-} from '../../wailsjs/go/main/App';
 
 export type Status = {
   app: string; db_ok: boolean; os: string; arch: string;
@@ -48,125 +31,208 @@ export type AccessContext = {
   menus: string[];
 };
 
+/** True bila frontend berjalan di dalam aplikasi desktop (Wails). */
+export const isDesktopApp = (): boolean =>
+  typeof window !== 'undefined' && !!(window as any)?.go?.main?.App;
+
+async function rpc<T>(name: string, args: any[]): Promise<T> {
+  const res = await fetch('/api/rpc', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ method: name, args }),
+  });
+  const text = await res.text();
+  let data: any = {};
+  if (text) {
+    try { data = JSON.parse(text); } catch { data = { error: text }; }
+  }
+  if (!res.ok || data?.error) {
+    throw new Error(data?.error || `Permintaan ${name} gagal (HTTP ${res.status})`);
+  }
+  return data?.result as T;
+}
+
+async function call<T>(name: string, ...args: any[]): Promise<T> {
+  if (!isDesktopApp()) return rpc<T>(name, args);
+  const app = (window as any)?.go?.main?.App;
+  if (!app?.[name]) throw new Error(`binding ${name} tidak tersedia`);
+  return (await app[name](...args)) as T;
+}
+
 export async function getStatus(): Promise<Status> {
-  return (await GetStatus()) as unknown as Status;
+  return call<Status>('GetStatus');
 }
 
 export async function pingBackend(): Promise<string> {
-  return (await PingBackend()) as unknown as string;
+  return call<string>('PingBackend');
 }
 
 /** Menyambung ulang ke TiDB Cloud tanpa menutup aplikasi. */
 export const reconnectDb = () => call<{ ok: boolean; db_error?: string }>('ReconnectDB');
 
 export async function listArsip(): Promise<any[]> {
-  return (await ListArsip()) as unknown as any[];
+  return call<any[]>('ListArsip');
 }
 
 export async function listArsipDetail(): Promise<any[]> {
-  return (await ListArsipDetail()) as unknown as any[];
+  return call<any[]>('ListArsipDetail');
 }
 
 export async function listPeminjaman(): Promise<any[]> {
-  return (await ListPeminjaman()) as unknown as any[];
+  return call<any[]>('ListPeminjaman');
 }
 
 export async function listPemberkasan(): Promise<any[]> {
-  return (await ListPemberkasan()) as unknown as any[];
+  return call<any[]>('ListPemberkasan');
 }
 
 export async function listPemusnahan(): Promise<any[]> {
-  return (await ListPemusnahan()) as unknown as any[];
+  return call<any[]>('ListPemusnahan');
 }
 
 export async function listPenyusutan(): Promise<any[]> {
-  return (await ListPenyusutan()) as unknown as any[];
+  return call<any[]>('ListPenyusutan');
 }
 
 export async function listRetensiExpiring(days: number): Promise<any[]> {
-  return (await ListRetensiExpiring(days)) as unknown as any[];
+  return call<any[]>('ListRetensiExpiring', days);
 }
 
 export async function listRoles(): Promise<any[]> {
-  return (await ListRoles()) as unknown as any[];
+  return call<any[]>('ListRoles');
 }
 
 export async function listActivityLogs(): Promise<any[]> {
-  return (await ListActivityLogs()) as unknown as any[];
+  return call<any[]>('ListActivityLogs');
 }
 
 export async function listUsers(): Promise<any[]> {
-  return (await ListUsers()) as unknown as any[];
+  return call<any[]>('ListUsers');
 }
 
 export async function createPeminjaman(arsipId: string, userId: string, keperluan: string, tanggalPinjam: string, tanggalKembaliRencana: string): Promise<Record<string, any>> {
-  return (await CreatePeminjaman(arsipId, userId, keperluan, tanggalPinjam, tanggalKembaliRencana)) as unknown as Record<string, any>;
+  return call<Record<string, any>>('CreatePeminjaman', arsipId, userId, keperluan, tanggalPinjam, tanggalKembaliRencana);
 }
 
 export async function createArsip(nomor: string, nama: string, uraian: string, status: string, kelas: string, unit: string, lokasi: string, nilai: number): Promise<Record<string, any>> {
-  return (await CreateArsip(nomor, nama, uraian, status, kelas, unit, lokasi, nilai)) as unknown as Record<string, any>;
+  return call<Record<string, any>>('CreateArsip', nomor, nama, uraian, status, kelas, unit, lokasi, nilai);
 }
 
 export async function getDashboardStats(): Promise<Record<string, any>> {
-  return (await GetDashboardStats()) as unknown as Record<string, any>;
+  return call<Record<string, any>>('GetDashboardStats');
 }
 
 export async function getArsipGrowth(): Promise<Array<Record<string, any>>> {
-  return (await GetArsipGrowth()) as unknown as Array<Record<string, any>>;
+  return call<Array<Record<string, any>>>('GetArsipGrowth');
 }
 
 export async function getBlockchainVerify(): Promise<Record<string, any>> {
-  return (await GetBlockchainVerify()) as unknown as Record<string, any>;
+  return call<Record<string, any>>('GetBlockchainVerify');
 }
 
 export async function getDashboardExtras(): Promise<Record<string, any>> {
-  return (await GetDashboardExtras()) as unknown as Record<string, any>;
+  return call<Record<string, any>>('GetDashboardExtras');
 }
 
 export async function getMasterOptions(): Promise<Record<string, any[]>> {
-  return (await GetMasterOptions()) as unknown as Record<string, any[]>;
+  return call<Record<string, any[]>>('GetMasterOptions');
 }
 
 /** Memaksa backend mengambil ulang data master (tanpa menutup aplikasi). */
 export async function refreshMasterOptions(): Promise<Record<string, any[]>> {
-  return (await RefreshMasterOptions()) as unknown as Record<string, any[]>;
+  return call<Record<string, any[]>>('RefreshMasterOptions');
 }
 
 export async function getProfile(): Promise<Profile> {
-  return (await GetProfile()) as unknown as Profile;
+  return call<Profile>('GetProfile');
 }
 
 /** Hak efektif sesi: dipakai untuk memfilter menu dan tombol aksi. */
 export const getMyPermissions = () => call<AccessContext>('GetMyPermissions');
 export const canDo = (name: string) => call<boolean>('CanDo', name);
 
-/* ── Autentikasi (backend App.Login/Logout; dibedakan pakai window.go
-      agar tidak bergantung pada wailsjs hasil generasi lama) ── */
+/* ── Autentikasi ─────────────────────────────────────────────────────────── */
+
 export async function login(username: string, password: string): Promise<Profile> {
-  const goApp = (window as any)?.go?.main?.App;
-  if (!goApp?.Login) throw new Error('binding Login tidak tersedia');
-  return (await goApp.Login(username, password)) as unknown as Profile;
+  if (!isDesktopApp()) {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const text = await res.text();
+    let data: any = {};
+    if (text) {
+      try { data = JSON.parse(text); } catch { data = { error: text }; }
+    }
+    if (!res.ok || data?.error) throw new Error(data?.error || `Login gagal (HTTP ${res.status})`);
+    return data as Profile;
+  }
+  return call<Profile>('Login', username, password);
 }
 
 export async function logout(): Promise<void> {
-  const goApp = (window as any)?.go?.main?.App;
-  if (goApp?.Logout) await goApp.Logout();
+  if (!isDesktopApp()) {
+    await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => undefined);
+    return;
+  }
+  const app = (window as any)?.go?.main?.App;
+  if (app?.Logout) await app.Logout();
 }
 
-/* ── Modul lengkap (dipanggil dinamis lewat window.go agar tidak
-      bergantung pada hasil generate wailsjs) ─────────────────────────── */
-const goApp = (): any => (window as any)?.go?.main?.App;
+/* ── Bantuan berkas untuk versi website ──────────────────────────────────── */
 
-async function call<T>(name: string, ...args: any[]): Promise<T> {
-  const app = goApp();
-  if (!app?.[name]) throw new Error(`binding ${name} tidak tersedia`);
-  return (await app[name](...args)) as T;
+function triggerDownload(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-/** Menutup aplikasi desktop (dipakai tombol "Keluar" di landing page). */
-export const quitApp = () => call<void>('QuitApp');
+function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.style.position = 'fixed';
+    input.style.left = '-9999px';
+    document.body.appendChild(input);
+    let settled = false;
+    const done = (file: File | null) => {
+      if (settled) return;
+      settled = true;
+      input.remove();
+      resolve(file);
+    };
+    input.addEventListener('change', () => done(input.files?.[0] ?? null));
+    // Dialog dibatalkan tidak memicu change — pakai sinyal fokus kembali.
+    window.addEventListener('focus', () => {
+      window.setTimeout(() => { if (!input.files?.length) done(null); }, 500);
+    }, { once: true });
+    input.click();
+  });
+}
 
-/* ── Pembaruan aplikasi (auto-update via GitHub Releases) ── */
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(reader.error ?? new Error('gagal membaca berkas'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Menutup aplikasi desktop (tidak melakukan apa pun di versi website). */
+export const quitApp = () => (isDesktopApp() ? call<void>('QuitApp') : Promise.resolve());
+
+/* ── Pembaruan aplikasi (khusus desktop) ── */
 export interface UpdateInfo {
   hasUpdate: boolean;
   current?: string;
@@ -183,19 +249,93 @@ export interface UpdateInfo {
 }
 
 export const getUpdateInfo = () => call<UpdateInfo>('GetUpdateInfo');
-export const applyUpdate = (downloadURL: string, sha256: string) =>
-  call<{ ok: boolean; restarting: boolean }>('ApplyUpdate', downloadURL, sha256);
-export const restartApp = () => call<void>('RestartApp');
+export const applyUpdate = (downloadURL: string, sha256: string) => {
+  if (!isDesktopApp()) {
+    return Promise.reject(new Error('pembaruan aplikasi desktop tidak tersedia pada versi website'));
+  }
+  return call<{ ok: boolean; restarting: boolean }>('ApplyUpdate', downloadURL, sha256);
+};
+export const restartApp = () => (isDesktopApp() ? call<void>('RestartApp') : Promise.resolve());
 export const appVersion = () => call<string>('AppVersion');
+
+/* ── Modul arsip dan master data ─────────────────────────────────────────── */
 
 export const createArsipFull = (input: Record<string, any>) => call<Record<string, any>>('CreateArsipFull', input);
 export const updateArsip = (id: string, input: Record<string, any>) => call<Record<string, any>>('UpdateArsip', id, input);
 export const deleteArsip = (id: string) => call<void>('DeleteArsip', id);
-export const uploadArsipDigitalData = (id: string, filename: string, dataBase64: string) => call<Record<string, any>>('UploadArsipDigitalData', id, filename, dataBase64);
-export const uploadArsipDigital = (id: string) => call<Record<string, any>>('UploadArsipDigital', id);
-export const openArsipDigital = (id: string) => call<Record<string, any>>('OpenArsipDigital', id);
+
+/**
+ * Unggah berkas digital arsip.
+ * Desktop: membuka dialog pilih berkas Wails.
+ * Website: memilih berkas lewat browser lalu mengunggah langsung ke object
+ * storage (presigned PUT) atau lewat API bila cloud belum dikonfigurasi.
+ */
+export async function uploadArsipDigital(id: string, file?: File): Promise<Record<string, any>> {
+  if (isDesktopApp()) {
+    // Tanpa berkas: dialog pilih berkas Wails. Dengan berkas (mis. dari form
+    // tambah arsip): kirim isinya langsung agar tidak membuka dialog lagi.
+    if (!file) return call<Record<string, any>>('UploadArsipDigital', id);
+    const dataBase64 = await fileToBase64(file);
+    return call<Record<string, any>>('UploadArsipDigitalData', id, file.name, dataBase64);
+  }
+
+  const picked = file ?? (await pickFile('*/*'));
+  if (!picked) return { cancelled: true };
+
+  let prep: any = null;
+  try {
+    prep = await call<Record<string, any>>('PrepareArsipDigitalUpload', id, picked.name);
+  } catch {
+    prep = null;
+  }
+  if (prep?.uploadURL && prep?.ref) {
+    try {
+      const put = await fetch(String(prep.uploadURL), {
+        method: 'PUT',
+        body: picked,
+        headers: picked.type ? { 'Content-Type': picked.type } : undefined,
+      });
+      if (put.ok) {
+        return call<Record<string, any>>('FinalizeArsipDigitalUpload', id, picked.name, String(prep.ref));
+      }
+    } catch {
+      /* CORS/objek storage tidak dapat dihubungi — coba jalur API. */
+    }
+  }
+  if (picked.size > 4 * 1024 * 1024) {
+    throw new Error(
+      'Unggahan langsung ke object storage gagal dan berkas melebihi batas 4 MB jalur API. ' +
+      'Periksa konfigurasi CORS bucket agar unggahan besar berhasil.',
+    );
+  }
+  const dataBase64 = await fileToBase64(picked);
+  return call<Record<string, any>>('UploadArsipDigitalData', id, picked.name, dataBase64);
+}
+
+export const uploadArsipDigitalData = (id: string, filename: string, dataBase64: string) =>
+  call<Record<string, any>>('UploadArsipDigitalData', id, filename, dataBase64);
 export const deleteArsipDigital = (id: string) => call<Record<string, any>>('DeleteArsipDigital', id);
 export const moveArsip = (ids: string[], lokasiId: string) => call<Record<string, any>>('MoveArsip', ids, lokasiId);
+
+/**
+ * Buka berkas digital arsip.
+ * Desktop: membuka aplikasi default OS melalui Wails.
+ * Website: membuka tautan (presigned S3 atau endpoint /api/digital) di tab baru.
+ */
+export async function openArsipDigital(id: string): Promise<Record<string, any>> {
+  if (isDesktopApp()) return call<Record<string, any>>('OpenArsipDigital', id);
+  const link = await call<Record<string, any>>('GetArsipDigitalLink', id);
+  const url = String(link?.url ?? '');
+  if (!url) throw new Error('tautan berkas digital tidak tersedia');
+  const a = document.createElement('a');
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return link;
+}
 
 export const saveUnitKerja = (id: string, nama: string) => call<Record<string, any>>('SaveUnitKerja', id, nama);
 export const deleteUnitKerja = (id: string) => call<void>('DeleteUnitKerja', id);
@@ -236,13 +376,80 @@ export const getSyncStatus = () => call<Record<string, any>>('GetSyncStatus');
 export const runSyncNow = () => call<Record<string, any>>('RunSyncNow');
 
 export const listBackupLogs = () => call<any[]>('ListBackupLogs');
-export const createBackup = () => call<Record<string, any>>('CreateBackup');
-export const restoreBackup = () => call<Record<string, any>>('RestoreBackup');
-export const exportArsipCSV = () => call<Record<string, any>>('ExportArsipCSV');
-export const importArsipCSV = () => call<Record<string, any>>('ImportArsipCSV');
+
+/** Backup database: desktop memakai dialog simpan, website mengunduh .sql. */
+export async function createBackup(): Promise<Record<string, any>> {
+  if (isDesktopApp()) return call<Record<string, any>>('CreateBackup');
+  const res = await call<Record<string, any>>('CreateBackupText');
+  triggerDownload(String(res?.filename ?? 'simarc_backup.sql'), String(res?.content ?? ''), 'application/sql');
+  return { ...res, saved: true };
+}
+
+/** Restore database: desktop memakai dialog buka, website memilih berkas. */
+export async function restoreBackup(): Promise<Record<string, any>> {
+  if (isDesktopApp()) return call<Record<string, any>>('RestoreBackup');
+  const file = await pickFile('.sql,text/plain,application/sql');
+  if (!file) return { cancelled: true };
+  const dataBase64 = await fileToBase64(file);
+  return call<Record<string, any>>('RestoreBackupText', dataBase64);
+}
+
+/** Ekspor CSV: desktop memakai dialog simpan, website mengunduh berkas. */
+export async function exportArsipCSV(): Promise<Record<string, any>> {
+  if (isDesktopApp()) return call<Record<string, any>>('ExportArsipCSV');
+  const res = await call<Record<string, any>>('ExportArsipCSVText');
+  triggerDownload(String(res?.filename ?? 'arsip.csv'), String(res?.content ?? ''), 'text/csv;charset=utf-8');
+  return { ...res, saved: true };
+}
+
+/** Impor CSV: desktop memakai dialog buka, website memilih berkas. */
+export async function importArsipCSV(): Promise<Record<string, any>> {
+  if (isDesktopApp()) return call<Record<string, any>>('ImportArsipCSV');
+  const file = await pickFile('.csv,text/csv');
+  if (!file) return { cancelled: true };
+  const content = await file.text();
+  return call<Record<string, any>>('ImportArsipCSVText', content);
+}
 
 export const generateQrDataUrl = (text: string, size = 220) => call<string>('GenerateQrDataURL', text, size);
-export const extractOcrFromFile = () => call<Record<string, any>>('ExtractOcrFromFile');
+
+/**
+ * OCR gambar arsip.
+ * Desktop: dialog berkas + tesseract di mesin lokal.
+ * Website: OCR berjalan di browser (tesseract.js) sehingga tidak bergantung
+ * pada biner tesseract di server hosting.
+ */
+export async function extractOcrFromFile(): Promise<Record<string, any>> {
+  if (isDesktopApp()) return call<Record<string, any>>('ExtractOcrFromFile');
+  const file = await pickFile('image/*');
+  if (!file) return { cancelled: true };
+  try {
+    const tesseract: any = await import('tesseract.js');
+    const worker = await tesseract.createWorker('ind+eng');
+    try {
+      const { data } = await worker.recognize(file);
+      const text = String(data?.text ?? '');
+      return {
+        file: file.name,
+        text,
+        chars: text.length,
+        words: text.trim() ? text.trim().split(/\s+/).length : 0,
+        success: true,
+      };
+    } finally {
+      await worker.terminate();
+    }
+  } catch (e) {
+    // Cadangan: OCR server bila biner tesseract tersedia pada deployment.
+    const dataBase64 = await fileToBase64(file);
+    try {
+      return await call<Record<string, any>>('ExtractOcrData', file.name, dataBase64);
+    } catch {
+      throw e;
+    }
+  }
+}
+
 export const updateProfile = (name: string) => call<Record<string, any>>('UpdateProfile', name);
 export const changePassword = (oldPassword: string, newPassword: string) => call<void>('ChangePassword', oldPassword, newPassword);
 export const getArsipWindowStats = () => call<Record<string, any>>('GetArsipWindowStats');

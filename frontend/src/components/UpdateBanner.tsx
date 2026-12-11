@@ -7,7 +7,7 @@
  * tidak mengganggu terus-menerus. Pemasangan tetap memerlukan konfirmasi.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { applyUpdate, getUpdateInfo, restartApp, type UpdateInfo } from '../lib/bindings';
+import { applyUpdate, getUpdateInfo, isDesktopApp, restartApp, type UpdateInfo } from '../lib/bindings';
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const SNOOZE_KEY = 'simarc.update.snooze';
@@ -22,6 +22,7 @@ const snoozed = (version?: string): boolean => {
 };
 
 export const UpdateBanner: React.FC = () => {
+  const desktop = isDesktopApp();
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export const UpdateBanner: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!desktop) return;
     // Beri waktu aplikasi menyelesaikan startup & koneksi database.
     const first = window.setTimeout(() => void check(), 4000);
     const timer = window.setInterval(() => void check(), CHECK_INTERVAL_MS);
@@ -43,7 +45,7 @@ export const UpdateBanner: React.FC = () => {
       window.clearTimeout(first);
       window.clearInterval(timer);
     };
-  }, [check]);
+  }, [check, desktop]);
 
   const dismiss = () => {
     if (info?.latest) {
@@ -79,7 +81,7 @@ export const UpdateBanner: React.FC = () => {
     }
   };
 
-  if (!info) return null;
+  if (!desktop || !info) return null;
 
   return (
     <div

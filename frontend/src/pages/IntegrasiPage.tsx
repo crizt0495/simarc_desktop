@@ -3,7 +3,7 @@
  * backup offsite. Juga dipakai untuk menu "Sinkronisasi".
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { getSettings, saveSettings, getSyncStatus, runSyncNow } from '../lib/bindings';
+import { getSettings, saveSettings, getSyncStatus, runSyncNow, isDesktopApp } from '../lib/bindings';
 import { useToast } from '../lib/toast';
 import { type PageKey } from '../components/AppSidebar';
 import SearchableSelect from '../components/SearchableSelect';
@@ -12,6 +12,7 @@ const nf = new Intl.NumberFormat('id-ID');
 
 export const IntegrasiPage: React.FC<{ page?: PageKey }> = ({ page }) => {
   const { push } = useToast();
+  const readOnly = !isDesktopApp();
   const [form, setForm] = useState<Record<string, any>>({});
   const [sync, setSync] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
@@ -41,6 +42,10 @@ export const IntegrasiPage: React.FC<{ page?: PageKey }> = ({ page }) => {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnly) {
+      push('warning', 'Konfigurasi versi website dikelola melalui Environment Variables platform hosting');
+      return;
+    }
     setSaving(true);
     try {
       const payload: Record<string, any> = {
@@ -121,6 +126,14 @@ export const IntegrasiPage: React.FC<{ page?: PageKey }> = ({ page }) => {
 
       {error && <div className="alert alert-danger py-2 px-3 mb-3" style={{ fontSize: '0.8rem' }}>{error}</div>}
 
+      {readOnly && (
+        <div className="alert alert-info py-2 px-3 mb-3" style={{ fontSize: '0.8rem' }}>
+          <i className="bi bi-cloud-lock me-1"></i>
+          Versi website membaca konfigurasi integrasi dari <strong>Environment Variables</strong> platform hosting.
+          Tombol <em>Sinkron Sekarang</em> tetap dapat dipakai dengan konfigurasi yang sudah terpasang.
+        </div>
+      )}
+
       <div className="row g-2 mb-3 fade-up-d1">
         <div className="col-6 col-md-3">
           <div className="stat-mini"><div className="stat-mini-icon icon-blue"><i className="bi bi-arrow-left-right"></i></div><div><div className="stat-mini-value" style={{ fontSize: '0.95rem' }}>{statusBadge(Boolean(sync.enabled), 'Aktif', 'Nonaktif')}</div><div className="stat-mini-label">Sinkronisasi</div></div></div>
@@ -152,6 +165,7 @@ export const IntegrasiPage: React.FC<{ page?: PageKey }> = ({ page }) => {
         </div>
 
         <form onSubmit={submit}>
+          <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <div className="card-body" style={{ padding: '1.25rem' }}>
             {loading ? (
               <div className="text-center py-5"><div className="text-muted"><i className="bi bi-arrow-repeat d-block mb-2" style={{ fontSize: '2rem', opacity: 0.3 }}></i><h6 className="fw-700">Memuat konfigurasi…</h6></div></div>
@@ -283,10 +297,17 @@ export const IntegrasiPage: React.FC<{ page?: PageKey }> = ({ page }) => {
             )}
           </div>
           <div className="card-footer d-flex justify-content-end" style={{ padding: '0.85rem 1.25rem' }}>
-            <button type="submit" className="btn btn-primary btn-sm rounded-pill fw-800 px-4" disabled={saving || loading}>
-              <i className={`bi ${saving ? 'bi-arrow-repeat' : 'bi-check-lg'} me-1`}></i>{saving ? 'Menyimpan…' : 'Simpan Konfigurasi'}
-            </button>
+            {readOnly ? (
+              <span className="badge bg-secondary-subtle text-secondary-emphasis rounded-pill px-3 py-2" style={{ fontSize: '0.72rem' }}>
+                <i className="bi bi-lock me-1"></i>Konfigurasi dikelola oleh Environment Variables
+              </span>
+            ) : (
+              <button type="submit" className="btn btn-primary btn-sm rounded-pill fw-800 px-4" disabled={saving || loading}>
+                <i className={`bi ${saving ? 'bi-arrow-repeat' : 'bi-check-lg'} me-1`}></i>{saving ? 'Menyimpan…' : 'Simpan Konfigurasi'}
+              </button>
+            )}
           </div>
+          </fieldset>
         </form>
       </div>
     </div>

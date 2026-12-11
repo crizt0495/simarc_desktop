@@ -22,8 +22,6 @@ import (
 	"arsippro/internal/models"
 	"arsippro/internal/services"
 	"arsippro/internal/updater"
-
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // App holds the application state.
@@ -31,17 +29,6 @@ type App struct {
 	ctx            context.Context
 	currentUserID  string // set setelah Login() sukses; kosong = mode publik/viewer
 	currentProfile map[string]interface{}
-
-	// Cache baca (in-memory) untuk data yang mahal diambil dari TiDB Cloud.
-	// Setiap halaman (dashboard, arsip, landing, laporan, …) memanggil
-	// ListArsipDetail/GetMasterOptions; tanpa cache, tiap navigasi menunggu
-	// round-trip cloud 2–8 detik. Cache diinvalidasi otomatis setiap ada
-	// perubahan data (lihat invalidateMasterCache).
-	cacheMu      sync.RWMutex
-	arsipCache   []map[string]interface{}
-	arsipCacheAt time.Time
-	optsCache    map[string][]map[string]interface{}
-	optsCacheAt  time.Time
 
 	// dbErr menyimpan pesan terakhir saat koneksi/migrasi database gagal.
 	// Ditampilkan di antarmuka agar "data tidak muncul" punya penjelasan yang
@@ -173,7 +160,7 @@ func (a *App) PingBackend() string {
 
 // QuitApp exits the application cleanly (dipanggil dari menu "Keluar").
 func (a *App) QuitApp() {
-	wailsruntime.Quit(a.ctx)
+	platformQuit(a.ctx)
 }
 
 // AppVersion mengembalikan versi aplikasi yang sedang berjalan.
@@ -243,7 +230,7 @@ func (a *App) ApplyUpdate(downloadURL, sha256 string) (map[string]interface{}, e
 	if res.RestartedByUpdater {
 		// Beri waktu frontend merender pesan "Memperbarui…" sebelum aplikasi
 		// ditutup oleh skrip pembaru. Skrip tetap menunggu PID ini keluar.
-		time.AfterFunc(1500*time.Millisecond, func() { wailsruntime.Quit(a.ctx) })
+		time.AfterFunc(1500*time.Millisecond, func() { platformQuit(a.ctx) })
 		return map[string]interface{}{"ok": true, "restarting": true}, nil
 	}
 	return map[string]interface{}{"ok": true, "restarting": false}, nil
@@ -254,7 +241,7 @@ func (a *App) RestartApp() {
 	if err := updater.Relaunch(); err != nil {
 		log.Printf("[simarc] gagal membuka ulang aplikasi: %v", err)
 	}
-	wailsruntime.Quit(a.ctx)
+	platformQuit(a.ctx)
 }
 
 // ListArsip returns recent arsip records.
@@ -1483,6 +1470,3 @@ func (a *App) GetDashboardExtras() map[string]interface{} {
 
 	return out
 }
-
-// Wails runtime helper (unused but kept for future use)
-var _ = wailsruntime.EventsEmit

@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import { WindowControls } from './WindowControls';
+import { isDesktopApp } from '../lib/bindings';
 
 export interface PublicHeaderProps {
   onLogin: () => void;
@@ -63,7 +64,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
           <i className="bi bi-box-arrow-in-right me-1"></i>Login
         </button>
       )}
-      {onExit && (
+      {onExit && isDesktopApp() && (
         <button
           type="button"
           className="btn btn-outline-danger btn-sm rounded-pill px-3"

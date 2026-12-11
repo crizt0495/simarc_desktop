@@ -20,22 +20,28 @@ export const WindowControls: React.FC<{
   /** Posisi mengambang di pojok kanan atas (untuk halaman tanpa topbar). */
   floating?: boolean;
 }> = ({ className = '', floating = false }) => {
+  // Di versi website tidak ada jendela OS yang bisa dikontrol.
+  const desktop = typeof window !== 'undefined' && !!(window as any)?.runtime;
   const [maximised, setMaximised] = useState(false);
 
   const syncState = useCallback(async () => {
+    if (!desktop) return;
     try {
       setMaximised(await WindowIsMaximised());
     } catch {
       /* abaikan di luar runtime Wails */
     }
-  }, []);
+  }, [desktop]);
 
   useEffect(() => {
+    if (!desktop) return;
     void syncState();
     // Status maximize berubah saat user memakai tombol OS / resize jendela.
     window.addEventListener('resize', syncState);
     return () => window.removeEventListener('resize', syncState);
-  }, [syncState]);
+  }, [desktop, syncState]);
+
+  if (!desktop) return null;
 
   const minimise = () => {
     try { WindowMinimise(); } catch (e) { console.error('minimise', e); }

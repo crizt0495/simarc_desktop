@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { FormModal, type FieldDef } from './FormModal';
-import { createArsipFull, updateArsip, uploadArsipDigitalData } from '../lib/bindings';
+import { createArsipFull, updateArsip, uploadArsipDigital } from '../lib/bindings';
 import { useToast } from '../lib/toast';
 
 const STATUS_OPTIONS = [
@@ -17,17 +17,6 @@ const STATUS_OPTIONS = [
 ];
 
 const toOpts = (arr: any[] | undefined) => (arr ?? []).map((o: any) => ({ value: String(o.id), label: String(o.name ?? o.id) }));
-
-const fileToBase64 = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = String(reader.result ?? '');
-      resolve(res);
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 
 export const ArsipFormModal: React.FC<{
   open: boolean;
@@ -181,16 +170,14 @@ export const ArsipFormModal: React.FC<{
       if (editing) {
         await updateArsip(String(initial!.id), payload);
         if (digitalFile) {
-          const b64 = await fileToBase64(digitalFile);
-          await uploadArsipDigitalData(String(initial!.id), digitalFile.name, b64);
+          await uploadArsipDigital(String(initial!.id), digitalFile);
         }
         if (showSuccessToast) push('success', 'Data arsip berhasil diperbarui');
       } else {
         const res = await createArsipFull(payload);
         const newId = res?.id ? String(res.id) : '';
         if (digitalFile && newId) {
-          const b64 = await fileToBase64(digitalFile);
-          await uploadArsipDigitalData(newId, digitalFile.name, b64);
+          await uploadArsipDigital(newId, digitalFile);
         }
         if (showSuccessToast) push('success', `Arsip ${res?.nomor ?? ''} berhasil ditambahkan`);
       }

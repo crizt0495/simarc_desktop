@@ -25,8 +25,6 @@ import (
 	"arsippro/internal/models"
 	"arsippro/internal/services"
 	"arsippro/internal/syncdb"
-
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1419,11 +1417,8 @@ func (a *App) CreateBackup() (map[string]interface{}, error) {
 		return nil, err
 	}
 	name := fmt.Sprintf("simarc_backup_%s.sql", time.Now().Format("2006-01-02_150405"))
-	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
-		Title:           "Simpan Backup Database SIMARC",
-		DefaultFilename: name,
-		Filters:         []wailsruntime.FileFilter{{DisplayName: "SQL (*.sql)", Pattern: "*.sql"}},
-	})
+	path, err := platformSaveFileDialog(a.ctx, "Simpan Backup Database SIMARC", name,
+		[]fileFilter{{DisplayName: "SQL (*.sql)", Pattern: "*.sql"}})
 	if err != nil {
 		return nil, err
 	}
@@ -1456,10 +1451,8 @@ func (a *App) RestoreBackup() (map[string]interface{}, error) {
 	if err := a.requirePermission("backup.manage"); err != nil {
 		return nil, err
 	}
-	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title:   "Pilih file backup SQL",
-		Filters: []wailsruntime.FileFilter{{DisplayName: "SQL (*.sql)", Pattern: "*.sql"}},
-	})
+	path, err := platformOpenFileDialog(a.ctx, "Pilih file backup SQL",
+		[]fileFilter{{DisplayName: "SQL (*.sql)", Pattern: "*.sql"}})
 	if err != nil {
 		return nil, err
 	}
@@ -1502,11 +1495,9 @@ func (a *App) ExportArsipCSV() (map[string]interface{}, error) {
 	if err := a.requirePermission("arsip.export"); err != nil {
 		return nil, err
 	}
-	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
-		Title:           "Export Data Arsip (CSV)",
-		DefaultFilename: fmt.Sprintf("arsip_%s.csv", time.Now().Format("20060102")),
-		Filters:         []wailsruntime.FileFilter{{DisplayName: "CSV (*.csv)", Pattern: "*.csv"}},
-	})
+	path, err := platformSaveFileDialog(a.ctx, "Export Data Arsip (CSV)",
+		fmt.Sprintf("arsip_%s.csv", time.Now().Format("20060102")),
+		[]fileFilter{{DisplayName: "CSV (*.csv)", Pattern: "*.csv"}})
 	if err != nil {
 		return nil, err
 	}
@@ -1544,10 +1535,8 @@ func (a *App) ImportArsipCSV() (map[string]interface{}, error) {
 	if err := a.requirePermission("arsip.import"); err != nil {
 		return nil, err
 	}
-	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title:   "Pilih file CSV arsip",
-		Filters: []wailsruntime.FileFilter{{DisplayName: "CSV (*.csv)", Pattern: "*.csv"}},
-	})
+	path, err := platformOpenFileDialog(a.ctx, "Pilih file CSV arsip",
+		[]fileFilter{{DisplayName: "CSV (*.csv)", Pattern: "*.csv"}})
 	if err != nil {
 		return nil, err
 	}
@@ -1700,13 +1689,9 @@ func (a *App) GenerateQrDataURL(text string, size int) (string, error) {
 // ExtractOcrFromFile memilih berkas gambar lalu mengekstrak teksnya dengan
 // tesseract (OCR). Hasil juga dicatat ke tabel ocr_logs.
 func (a *App) ExtractOcrFromFile() (map[string]interface{}, error) {
-	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title: "Pilih gambar untuk OCR",
-		Filters: []wailsruntime.FileFilter{{
-			DisplayName: "Gambar (*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp)",
-			Pattern:     "*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp",
-		}},
-	})
+	path, err := platformOpenFileDialog(a.ctx, "Pilih gambar untuk OCR",
+		[]fileFilter{{DisplayName: "Gambar (*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp)",
+			Pattern: "*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp"}})
 	if err != nil {
 		return nil, err
 	}
@@ -1925,14 +1910,12 @@ func (a *App) UploadArsipDigital(arsipId string) (map[string]interface{}, error)
 	if err := database.DB.First(&ar, "id = ?", arsipId).Error; err != nil {
 		return nil, fmt.Errorf("arsip tidak ditemukan")
 	}
-	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title: "Pilih berkas digital arsip",
-		Filters: []wailsruntime.FileFilter{
+	path, err := platformOpenFileDialog(a.ctx, "Pilih berkas digital arsip",
+		[]fileFilter{
 			{DisplayName: "Semua berkas (*.*)", Pattern: "*.*"},
 			{DisplayName: "PDF (*.pdf)", Pattern: "*.pdf"},
 			{DisplayName: "Gambar (*.png;*.jpg;*.jpeg)", Pattern: "*.png;*.jpg;*.jpeg"},
-		},
-	})
+		})
 	if err != nil {
 		return nil, err
 	}

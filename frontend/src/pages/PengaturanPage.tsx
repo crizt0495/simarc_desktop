@@ -4,7 +4,7 @@
  * setelah aplikasi dimulai ulang.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { appVersion, applyUpdate, getSettings, getUpdateInfo, restartApp, saveSettings, type UpdateInfo } from '../lib/bindings';
+import { appVersion, applyUpdate, getSettings, getUpdateInfo, isDesktopApp, restartApp, saveSettings, type UpdateInfo } from '../lib/bindings';
 import { useToast } from '../lib/toast';
 import SearchableSelect from '../components/SearchableSelect';
 
@@ -38,6 +38,10 @@ const FIELD_MAP: Record<string, string> = {
 
 export const PengaturanPage: React.FC = () => {
   const { push } = useToast();
+  // Pada versi website, konfigurasi dibaca dari Environment Variables
+  // platform hosting sehingga form hanya menampilkan nilai (read-only).
+  const desktop = isDesktopApp();
+  const readOnly = !desktop;
   const [form, setForm] = useState<Form>({});
   const [meta, setMeta] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
@@ -152,7 +156,7 @@ export const PengaturanPage: React.FC = () => {
         type={opts.type ?? 'text'}
         value={form[key] ?? ''}
         placeholder={opts.placeholder}
-        disabled={opts.disabled || loading}
+        disabled={opts.disabled || loading || readOnly}
         onChange={(e) => set(key, e.target.value)}
         style={{ fontSize: '0.85rem' }}
       />
@@ -167,7 +171,7 @@ export const PengaturanPage: React.FC = () => {
         options={options}
         value={String(form[key] ?? '')}
         onChange={(v) => set(key, v)}
-        disabled={loading}
+        disabled={loading || readOnly}
         placeholder="— Pilih —"
       />
       {help && <small className="text-muted" style={{ fontSize: '0.7rem' }}>{help}</small>}
@@ -189,16 +193,24 @@ export const PengaturanPage: React.FC = () => {
 
       {error && <div className="alert alert-danger py-2 px-3 mb-3" style={{ fontSize: '0.8rem' }}>{error}</div>}
 
+      {readOnly && (
+        <div className="alert alert-info py-2 px-3 mb-3" style={{ fontSize: '0.8rem' }}>
+          <i className="bi bi-cloud-lock me-1"></i>
+          Versi website membaca konfigurasi dari <strong>Environment Variables</strong> platform hosting
+          (Vercel). Perubahan konfigurasi dilakukan di dashboard hosting, bukan dari halaman ini.
+        </div>
+      )}
+
       <div className="card fade-up-d1">
         <div className="card-header" style={{ padding: '0.75rem 1.25rem' }}>
           <div className="d-flex gap-2 flex-wrap">
-            {([
+            {(([
               ['app', 'Aplikasi', 'window'],
               ['institution', 'Institusi', 'building'],
               ['database', 'Database', 'database'],
               ['security', 'Keamanan', 'shield-lock'],
               ['update', 'Pembaruan', 'arrow-up-circle'],
-            ] as const).map(([key, label, icon]) => (
+            ] as const).filter(([key]) => desktop || key !== 'update')).map(([key, label, icon]) => (
               <button key={key} type="button" className={`btn btn-sm rounded-pill fw-700 px-3 ${tab === key ? 'btn-primary' : 'btn-outline-primary'}`} style={{ fontSize: '0.72rem' }} onClick={() => setTab(key)}>
                 <i className={`bi bi-${icon} me-1`}></i>{label}
               </button>
@@ -361,9 +373,15 @@ export const PengaturanPage: React.FC = () => {
           </div>
           <div className="card-footer d-flex justify-content-between align-items-center" style={{ padding: '0.85rem 1.25rem' }}>
             <small className="text-muted fw-600"><i className="bi bi-database-check me-1"></i>{meta.dbName ? `Database: ${meta.dbName}` : 'Konfigurasi lokal'}</small>
-            <button type="submit" className="btn btn-primary btn-sm rounded-pill fw-800 px-4" disabled={saving || loading}>
-              <i className={`bi ${saving ? 'bi-arrow-repeat' : 'bi-check-lg'} me-1`}></i>{saving ? 'Menyimpan…' : 'Simpan Pengaturan'}
-            </button>
+            {readOnly ? (
+              <span className="badge bg-secondary-subtle text-secondary-emphasis rounded-pill px-3 py-2" style={{ fontSize: '0.72rem' }}>
+                <i className="bi bi-lock me-1"></i>Dikelola oleh Environment Variables
+              </span>
+            ) : (
+              <button type="submit" className="btn btn-primary btn-sm rounded-pill fw-800 px-4" disabled={saving || loading}>
+                <i className={`bi ${saving ? 'bi-arrow-repeat' : 'bi-check-lg'} me-1`}></i>{saving ? 'Menyimpan…' : 'Simpan Pengaturan'}
+              </button>
+            )}
           </div>
         </form>
       </div>

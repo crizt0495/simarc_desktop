@@ -26,6 +26,9 @@ packaging/winsetup/payload/
 # ── Node / frontend tooling ──
 node_modules/
 
+# ── Vercel CLI (pengaturan lokal) ──
+.vercel/
+
 # ── Playwright artifacts ──
 test-results/
 playwright-report/

@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
 // Cache baca in-memory untuk data master yang mahal diambil dari TiDB Cloud.
 //
@@ -10,16 +13,28 @@ import "time"
 //
 // Cache diinvalidasi otomatis pada setiap operasi tulis (writeActivity dan
 // seluruh Save*/Delete*), sehingga data yang ditampilkan selalu segar.
+//
+// Cache disimpan di level paket (bukan per-App) karena versi web membuat satu
+// App per permintaan HTTP. Instance server yang sama tetap berbagi cache, dan
+// invalidasi dari satu permintaan langsung terlihat oleh permintaan lain.
 const masterCacheTTL = 10 * time.Minute
+
+var masterCache = struct {
+	mu      sync.RWMutex
+	arsip   []map[string]interface{}
+	arsipAt time.Time
+	opts    map[string][]map[string]interface{}
+	optsAt  time.Time
+}{}
 
 // getArsipCache mengembalikan salinan cache arsip bila masih segar.
 func (a *App) getArsipCache() ([]map[string]interface{}, bool) {
-	a.cacheMu.RLock()
-	defer a.cacheMu.RUnlock()
-	if len(a.arsipCache) == 0 || time.Since(a.arsipCacheAt) > masterCacheTTL {
+	masterCache.mu.RLock()
+	defer masterCache.mu.RUnlock()
+	if len(masterCache.arsip) == 0 || time.Since(masterCache.arsipAt) > masterCacheTTL {
 		return nil, false
 	}
-	return a.arsipCache, true
+	return masterCache.arsip, true
 }
 
 // setArsipCache menyimpan hasil ListArsipDetail. Hasil kosong tidak di-cache
@@ -28,20 +43,20 @@ func (a *App) setArsipCache(rows []map[string]interface{}) {
 	if len(rows) == 0 {
 		return
 	}
-	a.cacheMu.Lock()
-	a.arsipCache = rows
-	a.arsipCacheAt = time.Now()
-	a.cacheMu.Unlock()
+	masterCache.mu.Lock()
+	masterCache.arsip = rows
+	masterCache.arsipAt = time.Now()
+	masterCache.mu.Unlock()
 }
 
 // getOptsCache mengembalikan cache opsi master bila masih segar.
 func (a *App) getOptsCache() (map[string][]map[string]interface{}, bool) {
-	a.cacheMu.RLock()
-	defer a.cacheMu.RUnlock()
-	if len(a.optsCache) == 0 || time.Since(a.optsCacheAt) > masterCacheTTL {
+	masterCache.mu.RLock()
+	defer masterCache.mu.RUnlock()
+	if len(masterCache.opts) == 0 || time.Since(masterCache.optsAt) > masterCacheTTL {
 		return nil, false
 	}
-	return a.optsCache, true
+	return masterCache.opts, true
 }
 
 // setOptsCache menyimpan hasil GetMasterOptions.
@@ -49,19 +64,19 @@ func (a *App) setOptsCache(opts map[string][]map[string]interface{}) {
 	if len(opts) == 0 {
 		return
 	}
-	a.cacheMu.Lock()
-	a.optsCache = opts
-	a.optsCacheAt = time.Now()
-	a.cacheMu.Unlock()
+	masterCache.mu.Lock()
+	masterCache.opts = opts
+	masterCache.optsAt = time.Now()
+	masterCache.mu.Unlock()
 }
 
 // invalidateMasterCache membuang seluruh cache baca. Dipanggil setelah ada
 // perubahan data agar tampilan langsung mencerminkan kondisi terbaru.
 func (a *App) invalidateMasterCache() {
-	a.cacheMu.Lock()
-	a.arsipCache = nil
-	a.arsipCacheAt = time.Time{}
-	a.optsCache = nil
-	a.optsCacheAt = time.Time{}
-	a.cacheMu.Unlock()
+	masterCache.mu.Lock()
+	masterCache.arsip = nil
+	masterCache.arsipAt = time.Time{}
+	masterCache.opts = nil
+	masterCache.optsAt = time.Time{}
+	masterCache.mu.Unlock()
 }

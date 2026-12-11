@@ -5,10 +5,11 @@
  * kategori, lokasi, tanggal, jumlah, satuan, nilai, nomor_spm.
  */
 import React, { useState } from 'react';
-import { exportArsipCSV, importArsipCSV } from '../lib/bindings';
+import { exportArsipCSV, importArsipCSV, isDesktopApp } from '../lib/bindings';
 import { useToast } from '../lib/toast';
 
 const nf = new Intl.NumberFormat('id-ID');
+const desktop = isDesktopApp();
 
 const TEMPLATE_HEADER = ['nomor', 'nama', 'uraian', 'status', 'kode_klasifikasi', 'unit_kerja', 'kategori', 'lokasi', 'tanggal', 'jumlah', 'satuan', 'nilai', 'nomor_spm'];
 
@@ -30,7 +31,7 @@ export const ImportExportPage: React.FC = () => {
     try {
       const res = await exportArsipCSV();
       if (res?.cancelled) push('info', 'Ekspor dibatalkan');
-      else push('success', `Ekspor selesai — ${nf.format(Number(res?.rows ?? 0))} baris disimpan`);
+      else push('success', `Ekspor selesai — ${nf.format(Number(res?.rows ?? 0))} baris ${desktop ? 'disimpan' : 'diunduh'}`);
     } catch (e) {
       setError(String(e));
       push('danger', `Gagal mengekspor: ${e}`);

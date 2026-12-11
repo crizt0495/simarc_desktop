@@ -3,10 +3,11 @@
  * Backup menulis dump SQL lewat dialog simpan; restore membaca file SQL.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { listBackupLogs, createBackup, restoreBackup } from '../lib/bindings';
+import { listBackupLogs, createBackup, restoreBackup, isDesktopApp } from '../lib/bindings';
 import { useToast } from '../lib/toast';
 
 const nf = new Intl.NumberFormat('id-ID');
+const desktop = isDesktopApp();
 
 const fmtSize = (bytes: unknown) => {
   const n = Number(bytes ?? 0);
@@ -73,8 +74,11 @@ export const BackupPage: React.FC = () => {
     try {
       const res = await restoreBackup();
       if (res?.cancelled) push('info', 'Restore dibatalkan');
-      else {
+      else if (desktop) {
         push('success', 'Restore selesai — mulai ulang aplikasi untuk memuat data terbaru');
+        await load();
+      } else {
+        push('success', 'Restore selesai — data terbaru sudah dimuat');
         await load();
       }
     } catch (e) {

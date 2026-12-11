@@ -178,6 +178,61 @@ func FetchDigitalCloud(ref string) (string, error) {
 	return local, nil
 }
 
+// PresignDigitalCloud membuat URL unduhan sementara (presigned GET) untuk
+// objek S3. Dipakai versi web agar browser dapat membuka berkas digital tanpa
+// menyimpan kredensial object storage.
+func PresignDigitalCloud(ref string, expiry time.Duration) (string, error) {
+	bucket, key, err := parseCloudRef(ref)
+	if err != nil {
+		return "", err
+	}
+	cfg := config.LoadDigitalStorage()
+	if !cfg.S3.S3Ready() {
+		return "", fmt.Errorf("konfigurasi object storage tidak ditemukan")
+	}
+	cl, err := newS3Client(cfg.S3)
+	if err != nil {
+		return "", err
+	}
+	if expiry <= 0 {
+		expiry = 15 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	u, err := cl.PresignedGetObject(ctx, bucket, key, expiry, nil)
+	if err != nil {
+		return "", fmt.Errorf("gagal membuat tautan berkas: %v", err)
+	}
+	return u.String(), nil
+}
+
+// PresignDigitalCloudPut membuat URL unggah sementara (presigned PUT) agar
+// browser dapat mengunggah berkas langsung ke object storage. Referensi
+// s3://bucket/key dikembalikan bersama URL agar dapat disimpan ke database
+// setelah unggahan selesai.
+func PresignDigitalCloudPut(arsipID, filename string, expiry time.Duration) (ref, uploadURL string, err error) {
+	cfg := config.LoadDigitalStorage()
+	if !cfg.S3.S3Ready() {
+		return "", "", fmt.Errorf("penyimpanan cloud belum dikonfigurasi (isi endpoint, bucket, access key, dan secret key pada menu Integrasi)")
+	}
+	cl, err := newS3Client(cfg.S3)
+	if err != nil {
+		return "", "", err
+	}
+	key := path.Join(cfg.Prefix, safeSegment(arsipID), safeSegment(filepath.Base(filename)))
+	if expiry <= 0 {
+		expiry = 15 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	u, err := cl.PresignedPutObject(ctx, cfg.S3.S3Bucket, key, expiry)
+	if err != nil {
+		return "", "", fmt.Errorf("gagal membuat tautan unggah: %v", err)
+	}
+	ref = CloudRefPrefix + cfg.S3.S3Bucket + "/" + key
+	return ref, u.String(), nil
+}
+
 // DeleteDigitalCloud menghapus objek S3 yang dirujuk file_path.
 func DeleteDigitalCloud(ref string) error {
 	bucket, key, err := parseCloudRef(ref)
