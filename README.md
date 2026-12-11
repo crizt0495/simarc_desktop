@@ -4,15 +4,8 @@ Aplikasi desktop standalone untuk manajemen arsip (offline-first).
 
   • Backend   : Golang (Wails) — seluruh proses bisnis & akses DB.
   • Frontend  : React + TypeScript + Tailwind, di-embed ke executable.
-  • Database  : TiDB Cloud (MySQL-compatible) — dipakai bersama desktop & web.
+  • Database  : TiDB Cloud (MySQL-compatible).
   • Jendela   : WebView bawaan OS — tidak membuka browser eksternal.
-
-Versi website:
-  Kode yang sama juga dapat dijalankan sebagai website (tanpa Wails) dengan
-  build tag `web`. Frontend Vite dan layanan Go di-deploy bersama melalui
-  Vercel Services; berkas digital memakai object storage S3-compatible.
-  Panduan: docs/DEPLOY-VERCEL.md
-    scripts/build-web.sh            # verifikasi + build biner web lokal
 
 Catatan importante:
   • Mode production wajib pakai `wails build` (bukan `wails dev`).
