@@ -30,6 +30,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -217,6 +218,23 @@ func logInit(dir string) (lg *log.Logger, path string) {
 	return log.New(f, "", log.LstdFlags), filepath.Join(dir, installLog)
 }
 
+// stopRunningApp menghentikan instance SIMARC yang sedang berjalan agar file
+// lama bisa ditimpa saat install ulang / update. Aman dipanggil meski aplikasi
+// tidak sedang berjalan.
+func stopRunningApp(logf func(string)) {
+	cmd := exec.Command("taskkill", "/IM", "SIMARC.exe", "/F")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		// Biasanya "not found" — bukan error untuk instalasi.
+		logf("taskkill SIMARC.exe: " + strings.TrimSpace(string(out)))
+		return
+	}
+	logf("instance lama dihentikan: " + strings.TrimSpace(string(out)))
+	// Beri waktu Windows melepas lock file executable.
+	time.Sleep(1200 * time.Millisecond)
+}
+
 func main() {
 	mustWindows()
 
@@ -234,6 +252,9 @@ func main() {
 	}
 	lg, logPath := logInit(dir)
 	logf := func(s string) { lg.Println(s) }
+
+	// 0) Hentikan aplikasi lama bila sedang berjalan (install ulang = menimpa).
+	stopRunningApp(logf)
 
 	// 1) Payload
 	if err := writePayload(dir, logf); err != nil {
@@ -287,10 +308,18 @@ func main() {
 	createShortcut(filepath.Join(desktop, "SIMARC.lnk"), exe, dir, "SIMARC — Arsip Record Center", logf)
 
 	// 3) Entri uninstall di registry HKCU + script uninstaller
+	// Hapus entry uninstall Inno Setup lama (jika ada) agar tidak ada duplikat
+	// "SIMARC" di daftar aplikasi. Jangan jalankan uninstaller lama karena bisa
+	// menghapus data pengguna.
+	_ = registry.DeleteKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Uninstall\{D4A7F5C2-9B1E-4C6D-8F3A-2E5B77A91C08}_is1`)
+
+	desktopLnk := filepath.Join(desktop, appName+".lnk")
 	uninstallPS := fmt.Sprintf(
 		`Remove-Item -Recurse -Force -ErrorAction SilentlyContinue '%s'
-Remove-Item -Force -ErrorAction SilentlyContinue '%s\%s.lnk'`,
-		dir, startMenu, appName)
+Remove-Item -Force -ErrorAction SilentlyContinue '%s\%s.lnk'
+Remove-Item -Force -ErrorAction SilentlyContinue '%s'
+Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SIMARC' -Recurse -Force -ErrorAction SilentlyContinue`,
+		dir, startMenu, appName, desktopLnk)
 	os.WriteFile(filepath.Join(dir, "Uninstall-SIMARC.ps1"), []byte(uninstallPS), 0o644)
 
 	key, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Uninstall\SIMARC`, registry.ALL_ACCESS)
