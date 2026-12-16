@@ -14,6 +14,10 @@ export function AssignArsipToPemberkasan(arg1, arg2) {
   return window['go']['main']['App']['AssignArsipToPemberkasan'](arg1, arg2);
 }
 
+export function CanDo(arg1) {
+  return window['go']['main']['App']['CanDo'](arg1);
+}
+
 export function ChangePassword(arg1, arg2) {
   return window['go']['main']['App']['ChangePassword'](arg1, arg2);
 }
@@ -70,6 +74,10 @@ export function DeletePemberkasan(arg1) {
   return window['go']['main']['App']['DeletePemberkasan'](arg1);
 }
 
+export function DeletePermission(arg1) {
+  return window['go']['main']['App']['DeletePermission'](arg1);
+}
+
 export function DeleteRole(arg1) {
   return window['go']['main']['App']['DeleteRole'](arg1);
 }
@@ -122,8 +130,16 @@ export function GetMasterOptions() {
   return window['go']['main']['App']['GetMasterOptions']();
 }
 
+export function GetMyPermissions() {
+  return window['go']['main']['App']['GetMyPermissions']();
+}
+
 export function GetProfile() {
   return window['go']['main']['App']['GetProfile']();
+}
+
+export function GetRolePermissions(arg1) {
+  return window['go']['main']['App']['GetRolePermissions'](arg1);
 }
 
 export function GetSettings() {
@@ -182,6 +198,10 @@ export function ListPenyusutan() {
   return window['go']['main']['App']['ListPenyusutan']();
 }
 
+export function ListPermissions() {
+  return window['go']['main']['App']['ListPermissions']();
+}
+
 export function ListRetensiExpiring(arg1) {
   return window['go']['main']['App']['ListRetensiExpiring'](arg1);
 }
@@ -234,6 +254,10 @@ export function RefreshMasterOptions() {
   return window['go']['main']['App']['RefreshMasterOptions']();
 }
 
+export function RefreshPermissions() {
+  return window['go']['main']['App']['RefreshPermissions']();
+}
+
 export function RestartApp() {
   return window['go']['main']['App']['RestartApp']();
 }
@@ -266,8 +290,16 @@ export function SavePemberkasan(arg1) {
   return window['go']['main']['App']['SavePemberkasan'](arg1);
 }
 
+export function SavePermission(arg1) {
+  return window['go']['main']['App']['SavePermission'](arg1);
+}
+
 export function SaveRole(arg1) {
   return window['go']['main']['App']['SaveRole'](arg1);
+}
+
+export function SaveRolePermissions(arg1, arg2) {
+  return window['go']['main']['App']['SaveRolePermissions'](arg1, arg2);
 }
 
 export function SaveSettings(arg1) {

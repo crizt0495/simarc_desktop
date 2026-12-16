@@ -7,6 +7,8 @@ export function ApplyUpdate(arg1:string,arg2:string):Promise<Record<string, any>
 
 export function AssignArsipToPemberkasan(arg1:Array<string>,arg2:string):Promise<Record<string, any>>;
 
+export function CanDo(arg1:string):Promise<boolean>;
+
 export function ChangePassword(arg1:string,arg2:string):Promise<void>;
 
 export function CreateArsip(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string,arg8:number):Promise<Record<string, any>>;
@@ -35,6 +37,8 @@ export function DeleteLokasiArsip(arg1:string):Promise<void>;
 
 export function DeletePemberkasan(arg1:string):Promise<void>;
 
+export function DeletePermission(arg1:string):Promise<void>;
+
 export function DeleteRole(arg1:string):Promise<void>;
 
 export function DeleteUnitKerja(arg1:string):Promise<void>;
@@ -61,7 +65,11 @@ export function GetDashboardStats():Promise<Record<string, any>>;
 
 export function GetMasterOptions():Promise<Record<string, Array<Record<string, any>>>>;
 
+export function GetMyPermissions():Promise<Record<string, any>>;
+
 export function GetProfile():Promise<Record<string, any>>;
+
+export function GetRolePermissions(arg1:string):Promise<Record<string, any>>;
 
 export function GetSettings():Promise<Record<string, any>>;
 
@@ -91,6 +99,8 @@ export function ListPemusnahan():Promise<Array<Record<string, any>>>;
 
 export function ListPenyusutan():Promise<Array<Record<string, any>>>;
 
+export function ListPermissions():Promise<Array<Record<string, any>>>;
+
 export function ListRetensiExpiring(arg1:number):Promise<Array<Record<string, any>>>;
 
 export function ListRoles():Promise<Array<Record<string, any>>>;
@@ -117,6 +127,8 @@ export function ReconnectDB():Promise<Record<string, any>>;
 
 export function RefreshMasterOptions():Promise<Record<string, Array<Record<string, any>>>>;
 
+export function RefreshPermissions():Promise<Record<string, any>>;
+
 export function RestartApp():Promise<void>;
 
 export function RestoreBackup():Promise<Record<string, any>>;
@@ -133,7 +145,11 @@ export function SaveLokasiArsip(arg1:Record<string, any>):Promise<Record<string,
 
 export function SavePemberkasan(arg1:Record<string, any>):Promise<Record<string, any>>;
 
+export function SavePermission(arg1:Record<string, any>):Promise<Record<string, any>>;
+
 export function SaveRole(arg1:Record<string, any>):Promise<Record<string, any>>;
+
+export function SaveRolePermissions(arg1:string,arg2:Array<string>):Promise<Record<string, any>>;
 
 export function SaveSettings(arg1:Record<string, any>):Promise<Record<string, any>>;
 
