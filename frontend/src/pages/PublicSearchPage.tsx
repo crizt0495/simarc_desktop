@@ -11,6 +11,7 @@ import { getMasterOptions, listArsipDetail, quitApp, openArsipDigital } from '..
 import PublicHeader from '../components/PublicHeader';
 import { ArsipDetailModal } from '../components/ArsipDetailModal';
 import SearchableSelect from '../components/SearchableSelect';
+import Pagination from '../components/Pagination';
 
 /* ── warna badge status arsip ── */
 const statusBadge = (s: unknown): string => {
@@ -38,7 +39,7 @@ export const PublicSearchPage: React.FC<PublicSearchPageProps> = ({ onLogin, ses
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [applied, setApplied] = useState<Record<string, string>>({});
   const [page, setPage] = useState(1);
-  const perPage = 15;
+  const perPage = 10;
 
   /* ── load data (bawa semua arsip) dengan retry sampai DB backend siap ── */
   useEffect(() => {
@@ -148,52 +149,135 @@ export const PublicSearchPage: React.FC<PublicSearchPageProps> = ({ onLogin, ses
     }
   };
 
+  const totalArsip = rows.length;
+  const digitalCount = rows.filter((a) => a.berkas).length;
+  const unitCount = new Set(rows.map((a) => a.unit).filter(Boolean)).size;
+  const quickTerms = ['SPJ', 'Kontrak', 'Keuangan', 'Surat Keputusan', 'Laporan'];
+
+  const runQuickSearch = (term: string) => {
+    const next = { ...draft, q: term };
+    setDraft(next);
+    setApplied({ q: term });
+    setPage(1);
+  };
+
   return (
     <>
-    <div className="container-fluid py-3 py-xl-4">
-      <div className="card">
-        {/* HEADER LANDING — judul kiri, tombol Login pojok kanan atas */}
-        <PublicHeader
-          onLogin={() => onLogin?.()}
-          sessionName={sessionName ?? null}
-          onEnterDashboard={onLogin}
-          onExit={() => void doExit()}
-        />
+    <div className="public-landing">
+      <div className="container-fluid py-3 py-xl-4 public-shell">
 
-        {/* JUDUL HALAMAN */}
-        <div className="public-page-heading d-flex align-items-center justify-content-between flex-wrap gap-2">
-          <div>
-            <h2 className="h3 fw-800 mb-1">
-              <i className="bi bi-archive-fill text-primary me-2"></i>Daftar Arsip Record Center
-            </h2>
-            <div className="text-muted small">Telusuri arsip Record Center berdasarkan nomor, nama, uraian, unit kerja, klasifikasi, atau lokasi.</div>
+        <div className="public-hero mb-3 mb-xl-4">
+          <div className="public-hero-bg" aria-hidden="true">
+            <span className="public-orb public-orb-a" />
+            <span className="public-orb public-orb-b" />
+            <span className="public-grid-lines" />
           </div>
-          <span className="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle rounded-pill px-3 py-2">
-            <i className="bi bi-search me-1"></i>Pencarian arsip keseluruhan
-          </span>
+          <div className="public-hero-inner">
+            <div className="row g-4 align-items-center">
+              <div className="col-lg-7">
+                <div className="public-hero-eyebrow"><i className="bi bi-stars"></i>Portal Resmi Record Center</div>
+                <h1 className="public-hero-title">Arsip tertata.<br /><span className="public-hero-title-accent">Informasi mudah ditemukan.</span></h1>
+                <p className="public-hero-sub">Telusuri koleksi arsip Record Center secara cepat berdasarkan nomor, nama, uraian, unit kerja, lokasi, hingga ketersediaan berkas digital.</p>
+
+                <div className="public-hero-actions d-flex gap-2 flex-wrap mt-4">
+                  <a className="btn btn-light rounded-pill px-4 fw-800" href="#pencarian-arsip">
+                    <i className="bi bi-search me-2"></i>Mulai Cari Arsip
+                  </a>
+                  {sessionName ? (
+                    <button type="button" className="btn btn-outline-light rounded-pill px-4 fw-700" onClick={onLogin}>
+                      <i className="bi bi-speedometer2 me-2"></i>Buka Dashboard
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-outline-light rounded-pill px-4 fw-700" onClick={() => onLogin?.()}>
+                      <i className="bi bi-box-arrow-in-right me-2"></i>Login Petugas
+                    </button>
+                  )}
+                </div>
+
+                <div className="public-quick mt-4">
+                  <span className="public-quick-label">Pencarian cepat:</span>
+                  {quickTerms.map((term) => (
+                    <button key={term} type="button" className="public-quick-chip" onClick={() => runQuickSearch(term)}>
+                      <i className="bi bi-lightning-charge-fill me-1"></i>{term}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="col-lg-5">
+                <div className="public-hero-panel">
+                  <div className="public-hero-panel-head">
+                    <div>
+                      <div className="public-hero-panel-title">Ringkasan Arsip</div>
+                      <div className="public-hero-panel-sub">Data publik yang dapat ditelusuri</div>
+                    </div>
+                    <span className="public-live-pill"><span className="public-live-dot" />Live</span>
+                  </div>
+                  <div className="row g-2 g-md-3">
+                    <div className="col-6">
+                      <div className="public-stat">
+                        <div className="public-stat-icon"><i className="bi bi-archive"></i></div>
+                        <div className="public-stat-value">{totalArsip.toLocaleString('id-ID')}</div>
+                        <div className="public-stat-label">Total Arsip</div>
+                      </div>
+                    </div>
+                    <div className="col-6">
+                      <div className="public-stat">
+                        <div className="public-stat-icon"><i className="bi bi-file-earmark-check"></i></div>
+                        <div className="public-stat-value">{digitalCount.toLocaleString('id-ID')}</div>
+                        <div className="public-stat-label">Berkas Digital</div>
+                      </div>
+                    </div>
+                    <div className="col-6">
+                      <div className="public-stat">
+                        <div className="public-stat-icon"><i className="bi bi-building"></i></div>
+                        <div className="public-stat-value">{unitCount.toLocaleString('id-ID')}</div>
+                        <div className="public-stat-label">Unit Kerja</div>
+                      </div>
+                    </div>
+                    <div className="col-6">
+                      <div className="public-stat">
+                        <div className="public-stat-icon"><i className="bi bi-shield-check"></i></div>
+                        <div className="public-stat-value">Aman</div>
+                        <div className="public-stat-label">Tertata & Terlacak</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* SEARCH FORM */}
-        <form onSubmit={applyFilter} className="card-body pt-3 pb-3">
-          {/* PENGUDIAN PENCARIAN ARSIP KESELURUHAN */}
-          <div className="row g-2">
-            <div className="col-12">
-              <label className="form-label small fw-700 mb-1">Pencarian Arsip</label>
-              <div className="input-group input-group-sm">
-                <span className="input-group-text bg-white"><i className="bi bi-search"></i></span>
-                <input type="text" className="form-control" placeholder="Cari arsip keseluruhan: nomor, nama, uraian, lokasi, unit, status…"
+        <div className="card public-search-card" id="pencarian-arsip">
+          <PublicHeader
+            onLogin={() => onLogin?.()}
+            sessionName={sessionName ?? null}
+            onEnterDashboard={onLogin}
+            onExit={() => void doExit()}
+          />
+
+        <form onSubmit={applyFilter} className="public-filter-panel">
+          <div className="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+            <div>
+              <div className="public-filter-title"><i className="bi bi-funnel-fill text-primary me-2"></i>Pencarian Arsip</div>
+              <div className="public-filter-sub">Gunakan kata kunci atau filter untuk mempersempit hasil pencarian.</div>
+            </div>
+            {activeFilterCount > 0 && (
+              <span className="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle rounded-pill px-3 py-2">{activeFilterCount} filter aktif</span>
+            )}
+          </div>
+
+          <div className="row g-3">
+            <div className="col-12 col-lg-7">
+              <label className="form-label small fw-700 mb-1">Kata Kunci</label>
+              <div className="input-group public-search-input">
+                <span className="input-group-text"><i className="bi bi-search"></i></span>
+                <input type="text" className="form-control" placeholder="Cari nomor, nama, uraian, lokasi, unit, atau status…"
                        value={draft.q ?? ''} onChange={(e) => setDraft({ ...draft, q: e.target.value })} autoComplete="off" />
               </div>
             </div>
-            <div className="col-md-2 d-flex align-items-end gap-1">
-              <button type="submit" className="btn btn-primary rounded-pill px-3">
-                <i className="bi bi-search "></i></button>
-            </div>
-          </div>
-
-          {/* FILTER LOKASI & TANGGAL */}
-          <div className="row g-2 mt-2">
-            <div className="col-md-3">
+            <div className="col-12 col-md-6 col-lg-3">
               <label className="form-label small fw-700 mb-1">Lokasi Arsip</label>
               <SearchableSelect
                 options={(opts.lokasiArsip ?? []).map((o: any) => ({ value: o.id, label: o.name }))}
@@ -202,8 +286,7 @@ export const PublicSearchPage: React.FC<PublicSearchPageProps> = ({ onLogin, ses
                 placeholder="Semua Lokasi"
               />
             </div>
-
-            <div className="col-md-2">
+            <div className="col-12 col-md-6 col-lg-2">
               <label className="form-label small fw-700 mb-1">Berkas Digital</label>
               <SearchableSelect
                 options={[
@@ -217,28 +300,37 @@ export const PublicSearchPage: React.FC<PublicSearchPageProps> = ({ onLogin, ses
               />
             </div>
 
-            <div className="col-md-6 d-flex align-items-end gap-1">
-              <div className="d-flex flex-column">
-                <label className="small text-muted mb-1">Tanggal Awal</label>
-                <input type="date" className="form-control form-control-sm"
-                       value={draft.startDate ?? ''} onChange={(e) => setDraft({ ...draft, startDate: e.target.value })} />
-              </div>
-              <div className="d-flex flex-column">
-                <label className="small text-muted mb-1">Tanggal Akhir</label>
-                <input type="date" className="form-control form-control-sm"
-                       value={draft.endDate ?? ''} onChange={(e) => setDraft({ ...draft, endDate: e.target.value })} />
-              </div>
+            <div className="col-12 col-md-6 col-lg-3">
+              <label className="form-label small fw-700 mb-1">Tanggal Awal</label>
+              <input type="date" className="form-control"
+                     value={draft.startDate ?? ''} onChange={(e) => setDraft({ ...draft, startDate: e.target.value })} />
+            </div>
+            <div className="col-12 col-md-6 col-lg-3">
+              <label className="form-label small fw-700 mb-1">Tanggal Akhir</label>
+              <input type="date" className="form-control"
+                     value={draft.endDate ?? ''} onChange={(e) => setDraft({ ...draft, endDate: e.target.value })} />
+            </div>
+            <div className="col-12 col-lg-6 d-flex align-items-end gap-2 flex-wrap">
+              <button type="submit" className="btn btn-primary rounded-pill px-4 fw-700">
+                <i className="bi bi-search me-2"></i>Cari Arsip
+              </button>
+              <button type="button" className="btn btn-outline-secondary rounded-pill px-4 fw-700" onClick={clearFilter}>
+                <i className="bi bi-arrow-counterclockwise me-2"></i>Reset
+              </button>
+              {activeFilterCount > 0 && <span className="small text-muted fw-600">Menampilkan hasil dengan filter terpilih.</span>}
             </div>
           </div>
-
-          {activeFilterCount > 0 && (
-            <div className="d-flex justify-content-between align-items-center mt-2">
-              <div className="badge bg-danger">Terapkan filter: {activeFilterCount}</div>
-              <button type="button" className="btn btn-outline-secondary rounded-pill px-3 text-decoration-none" onClick={clearFilter}>
-                <i className="bi bi-trash "></i></button>
-            </div>
-          )}
         </form>
+
+        <div className="public-results-head d-flex justify-content-between align-items-center gap-2 flex-wrap">
+          <div>
+            <h2 className="public-results-title"><i className="bi bi-table text-primary me-2"></i>Daftar Arsip Record Center</h2>
+            <div className="public-results-meta">Telusuri dan buka detail arsip yang Anda butuhkan.</div>
+          </div>
+          <span className="badge bg-light text-secondary border rounded-pill px-3 py-2 fw-700">
+            {filtered.length.toLocaleString('id-ID')} hasil
+          </span>
+        </div>
 
         {/* RESULTS */}
         {loading ? (
@@ -260,7 +352,7 @@ export const PublicSearchPage: React.FC<PublicSearchPageProps> = ({ onLogin, ses
         ) : (
           <>
             <div className="table-responsive">
-              <table className="table table-hover table-striped table-sm align-middle mb-0" style={{ tableLayout: 'fixed', minWidth: 1100, width: '100%' }}>
+              <table className="table table-hover table-striped table-sm align-middle mb-0 public-arsip-table">
                 <thead className="table-light sticky-top">
                   <tr>
                     <th style={{ width: 140 }}>Nomor</th>
@@ -308,31 +400,23 @@ export const PublicSearchPage: React.FC<PublicSearchPageProps> = ({ onLogin, ses
             </div>
 
             {/* PAGINATION */}
-            <div className="card-body d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 border-top">
-              <span className="text-muted small">
-                Menampilkan <strong>{pageRows.length}</strong> dari <strong>{filtered.length}</strong> hasil (total {rows.length})
-                {activeFilterCount > 0 && <span className="ms-2 badge bg-danger">{activeFilterCount} filter aktif</span>}
-              </span>
-              <nav aria-label="Navigasi halaman">
-                <ul className="pagination pagination-sm mb-0">
-                  <li className={`page-item${curPage === 1 ? ' disabled' : ''}`}>
-                    <a className="page-link" href="#" onClick={(e) => { e.preventDefault(); if (curPage > 1) setPage(curPage - 1); }}>‹</a>
-                  </li>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1)
-                    .slice(Math.max(0, curPage - 3), Math.min(totalPages, curPage + 2))
-                    .map((p) => (
-                      <li key={p} className={`page-item${p === curPage ? ' active' : ''}`}>
-                        <a className="page-link" href="#" onClick={(e) => { e.preventDefault(); setPage(p); }}>{p}</a>
-                      </li>
-                    ))}
-                  <li className={`page-item${curPage === totalPages ? ' disabled' : ''}`}>
-                    <a className="page-link" href="#" onClick={(e) => { e.preventDefault(); if (curPage < totalPages) setPage(curPage + 1); }}>›</a>
-                  </li>
-                </ul>
-              </nav>
-            </div>
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={filtered.length}
+              perPage={perPage}
+              label="hasil"
+              onChange={setPage}
+              info={activeFilterCount > 0 ? <span className="ms-2 badge bg-danger">{activeFilterCount} filter aktif</span> : <span className="ms-2">(total {rows.length})</span>}
+            />
           </>
         )}
+        </div>
+
+        <div className="public-footer-note">
+          <span><i className="bi bi-archive me-2"></i>SIMARC — Sistem Informasi Manajemen Arsip Record Center</span>
+          <span className="text-muted">Melayani penelusuran arsip dengan cepat dan tertib.</span>
+        </div>
       </div>
     </div>
     <ArsipDetailModal detail={detail} onClose={() => setDetail(null)} onOpenDigital={handleOpenDigital} />
