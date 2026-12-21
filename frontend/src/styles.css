@@ -268,15 +268,26 @@ body {
 .public-results-title { font-size: .9rem; font-weight: 800; color: var(--ink); margin: 0; }
 .public-results-meta { font-size: .74rem; color: var(--ink-3); margin-top: .15rem; }
 
-/* Tabel hasil mengikuti lebar browser (termasuk saat zoom / layar kecil).
-   Tidak lagi memakai min-width tetap yang memaksa scroll horizontal. */
+/* Tabel hasil: autofit mengikuti isi (kolom ringkas mengecil, kolom teks
+   fleksibel), tetap 100% lebar container dan responsif saat zoom. */
 .public-arsip-table {
   width: 100% !important;
   min-width: 0 !important;
   table-layout: auto;
 }
 .public-arsip-table th,
-.public-arsip-table td { white-space: normal; }
+.public-arsip-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: middle;
+}
+/* Kolom ringkas (Tanggal/Berkas/Status/Aksi) menyusut sesuai isi. */
+.public-arsip-table .col-fit {
+  width: 1%;
+  white-space: nowrap;
+}
+.public-arsip-table td.col-fit { overflow-wrap: normal; word-break: normal; }
 @media (max-width: 991.98px) {
   .public-arsip-table th:nth-child(3), .public-arsip-table td:nth-child(3),
   .public-arsip-table th:nth-child(5), .public-arsip-table td:nth-child(5),

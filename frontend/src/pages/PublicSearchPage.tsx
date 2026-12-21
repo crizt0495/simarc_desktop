@@ -355,43 +355,45 @@ export const PublicSearchPage: React.FC<PublicSearchPageProps> = ({ onLogin, ses
               <table className="table table-hover table-striped table-sm align-middle mb-0 public-arsip-table">
                 <thead className="table-light sticky-top">
                   <tr>
-                    <th style={{ width: 140 }}>Nomor</th>
+                    <th>Nomor</th>
                     <th>Nama Arsip</th>
-                    <th style={{ width: 180 }}>Uraian</th>
-                    <th style={{ width: 140 }}>Unit Kerja</th>
-                    <th style={{ width: 150 }}>Lokasi Arsip</th>
-                    <th style={{ width: 110 }}>Jenis</th>
-                    <th className="text-center" style={{ width: 92 }}>Tanggal</th>
-                    <th className="text-center" style={{ width: 60 }}>Berkas</th>
-                    <th className="text-center" style={{ width: 100 }}>Status</th>
-                    <th className="text-center" style={{ width: 84 }}>Aksi</th>
+                    <th>Uraian</th>
+                    <th>Unit Kerja</th>
+                    <th>Lokasi Arsip</th>
+                    <th>Jenis</th>
+                    <th className="text-center col-fit">Tanggal</th>
+                    <th className="text-center col-fit">Berkas</th>
+                    <th className="text-center col-fit">Status</th>
+                    <th className="text-center col-fit">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pageRows.map((ar) => (
                     <tr key={ar.id}>
-                      <td className="fw-semibold small" style={{ wordBreak: 'break-word' }}>{ar.nomor || '—'}</td>
-                      <td className="small" style={{ wordBreak: 'break-word' }}>{ar.nama || '—'}</td>
-                      <td className="small" style={{ wordBreak: 'break-word', whiteSpace: 'normal' }}>{ar.uraian || '—'}</td>
-                      <td className="small" style={{ wordBreak: 'break-word' }}>{ar.unit || '—'}</td>
-                      <td className="small" style={{ wordBreak: 'break-word' }}>{ar.lokasi || '—'}</td>
-                      <td className="small" style={{ wordBreak: 'break-word' }}>{ar.jenisName || '—'}</td>
-                      <td className="text-center small text-muted">{ar.tanggal || '—'}</td>
-                      <td className="text-center">
+                      <td className="fw-semibold small">{ar.nomor || '—'}</td>
+                      <td className="small">{ar.nama || '—'}</td>
+                      <td className="small">{ar.uraian || '—'}</td>
+                      <td className="small">{ar.unit || '—'}</td>
+                      <td className="small">{ar.lokasi || '—'}</td>
+                      <td className="small">{ar.jenisName || '—'}</td>
+                      <td className="text-center small text-muted col-fit">{ar.tanggal || '—'}</td>
+                      <td className="text-center col-fit">
                         {ar.berkas
                           ? <i className="bi bi-file-earmark-check text-success" title="Berkas tersedia"></i>
                           : <i className="bi bi-file-earmark-x text-warning" title="Tidak ada berkas"></i>}
                       </td>
-                      <td className="text-center">
+                      <td className="text-center col-fit">
                         <span className={`badge ${statusBadge(ar.status)}`}>{ar.status ? ar.status.replace(/_/g, ' ') : '—'}</span>
                       </td>
-                      <td className="text-center">
-                        {ar.berkas && (
-                          <button type="button" className="btn btn-sm btn-outline-success rounded-pill px-2 me-1" onClick={() => void handleOpenDigital(ar.id)} title="Buka berkas digital">
-                            <i className="bi bi-file-earmark-check"></i></button>
-                        )}
-                        <button type="button" className="btn btn-sm btn-outline-primary rounded-pill px-2" onClick={() => setDetail(ar)} title="Lihat detail">
-                          <i className="bi bi-eye "></i></button>
+                      <td className="text-center col-fit">
+                        <div className="d-inline-flex align-items-center gap-1 flex-nowrap">
+                          {ar.berkas && (
+                            <button type="button" className="btn btn-sm btn-outline-success rounded-pill px-2" onClick={() => void handleOpenDigital(ar.id)} title="Buka berkas digital">
+                              <i className="bi bi-file-earmark-pdf"></i></button>
+                          )}
+                          <button type="button" className="btn btn-sm btn-outline-primary rounded-pill px-2" onClick={() => setDetail(ar)} title="Lihat detail">
+                            <i className="bi bi-eye "></i></button>
+                        </div>
                       </td>
                     </tr>
                   ))}
